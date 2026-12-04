@@ -24,8 +24,9 @@ OpenCode Go: 5h 7% · wk 2% · mo 1% · upd 20:15
 - **数据新鲜度** —— `upd HH:MM` 显示最近一次成功抓取时间。
 - **轻量轮询** —— chip 每 10 秒轮询一次（切回标签页立即刷新）；host 端缓存 300 秒（可配置），
   失败后退避 60 秒，不会频繁请求 opencode.ai。
-- **按提供商显示** —— 仅当会话当前模型使用 `opencode-go` 提供商时显示。每次轮询读取实时的
-  `modelSelection` 投影，切到其它提供商后一个轮询周期内自动隐藏，切回自动恢复。
+- **按提供商显示** —— 仅当会话当前模型使用 `opencode-go` 提供商时显示。可见性跟随输入框的模型
+  目录（已订阅变更：切换模型立即隐藏或恢复；新会话在首条消息之前也会显示，因为此时使用共享模型
+  目录的默认值）。
 - **自动读取已有 Key** —— 通过 DSH 的 credentials 服务解析 DSH 为 `opencode-go` 提供商保存的
   `OPENCODE_GO_API_KEY`，无需 cookie、workspace id 或额外配置。
 - **可选手动覆盖** —— chip 的 **Set** 面板可填写另一个 API Key；保存前会先用一次真实请求验证，
@@ -80,7 +81,7 @@ dsh plugin --profile web add link:$(pwd)
 点击 chip 展开详情面板：每个窗口显示完整名称、百分比与重置倒计时；底部提供 **Set**、
 **Refresh** 和最近更新时间。
 
-- 仅当会话当前模型使用 `opencode-go` 时渲染 chip；切换模型后一个轮询周期内隐藏或恢复。
+- 仅当会话当前模型使用 `opencode-go` 时渲染 chip；切换模型后立即隐藏或恢复。
 - Key 缺失或被拒绝时 chip 显示错误状态，点击即可打开 Set 面板。
 - 如需停用插件，在 profile 的 `cordis.patch.yml` 中给插件行设置 `enabled: false`（高级用法）。
 
@@ -131,7 +132,7 @@ dsh plugin --profile web add link:$(pwd)
   `{ percent, resetsAt, status }` 归一化为 `{ percent, resetInSec, status }` 并缓存；通过同源
   JSON 端点 `/api/ocgo-usage`、`/api/ocgo-usage/refresh`、`/api/ocgo-usage/config` 提供给浏览器。
 - **浏览器半**（`src/client/`）向 `conversation.input.right` slot 注册 chip，每 10 秒轮询 host
-  端点，按严重级别着色渲染三个窗口；可见性来自实时的 `modelSelection` 投影。
+  端点，按严重级别着色渲染三个窗口；可见性来自已订阅的输入框模型目录（包含目录默认值）。
 
 浏览器永远看不到完整 Key；抓取与归一化全部在 host 侧完成。
 

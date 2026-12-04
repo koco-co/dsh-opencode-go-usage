@@ -28,8 +28,9 @@ OpenCode Go: 5h 7% · wk 2% · mo 1% · upd 20:15
   host caches the provider result for 300 s (configurable) and backs off for 60 s after a failure, so
   opencode.ai is not hammered.
 - **Provider-aware** — visible only while the session's current model uses the `opencode-go`
-  provider. The live `modelSelection` projection is read on every poll, so switching to another
-  provider hides the chip within one interval and switching back restores it.
+  provider. Visibility follows the composer model directory (subscribed to, so a model switch hides
+  or restores the chip immediately; a fresh session already shows it because the shared model
+  catalog default applies before the first message).
 - **Reads the key DSH already has** — resolves the `OPENCODE_GO_API_KEY` credential DSH stores for
   the `opencode-go` provider; no cookie, workspace id, or extra configuration is required.
 - **Optional manual override** — the chip's **Set** panel accepts another API key. The key is
@@ -90,8 +91,8 @@ tool row next to the model selector.
 Click the chip to expand the detail panel: each window shows its full name, percentage, and reset
 countdown. The footer offers **Set**, **Refresh**, and the last update time.
 
-- The chip renders only when the session's current model uses `opencode-go`. Switching the model
-  hides or restores it within one poll interval.
+- The chip renders only when the session's current model uses `opencode-go`; switching the model
+  hides or restores it immediately.
 - If the key is missing or rejected, the chip renders an error state; click it to open the Set panel.
 - Turn the plugin off by setting `enabled: false` on its config row in the profile's
   `cordis.patch.yml` (advanced).
@@ -149,7 +150,7 @@ shows `noconfig`).
   `/api/ocgo-usage/config`.
 - **Browser half** (`src/client/`) registers the chip in the `conversation.input.right` slot, polls
   the host endpoints every 10 s, colours the three windows by severity, and decides visibility from
-  the live `modelSelection` projection.
+  the subscribed composer model directory (catalog-default aware).
 
 The browser never sees the full key; fetching and normalization happen entirely on the host.
 
