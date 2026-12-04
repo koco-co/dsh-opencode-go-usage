@@ -17,7 +17,10 @@ import { NS } from './locales.ts';
 /** Composed props of the dock entry (runtime + locale + injected session/provider face). */
 export type OcgoDockEntryProps = PropsRuntime<'conversation.input.right'> & PropsLocale<typeof NS> & {
     dockSessionId?: string | undefined;
-    provider?: () => Promise<string | undefined>;
+    /** Live provider read from the composer model directory (synchronous). */
+    provider?: () => string | undefined;
+    /** Subscribe to provider changes (model switches, catalog updates). */
+    subscribeProvider?: (listener: () => void) => () => void;
 };
 /**
  * Per-window warn/critical thresholds. The rolling 5h window recovers fastest,

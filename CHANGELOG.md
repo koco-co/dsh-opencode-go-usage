@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-12-04
+
+### Fixed
+
+- Show the chip in a fresh session before the first message, and react to model
+  switches immediately, by reading the composer model directory's selection
+  (which falls back to the shared model catalog default) instead of the raw
+  session projection.
+
 ## [1.0.0] - 2026-12-04
 
 First release under the scoped package name, standardized to the official DeepSeek Harness plugin
@@ -78,6 +87,7 @@ layout and prepared for npm publication and dsh-market listing.
 - Initial public version: OpenCode Go usage in the DeepSeek Harness composer (rolling, weekly, and
   monthly windows with reset countdowns).
 
+[1.0.1]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v0.2.3...v1.0.0
 [0.2.3]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v0.2.1...v0.2.2

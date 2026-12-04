@@ -12,14 +12,14 @@
  * @module @koco-co/dsh-ocgo-usage/client/OcgoDockEntry
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { isOpenCodeGo } from '../provider.ts'
 import type { MaskedConfigView, OcgoUsageView, UsageWindow, UsageWindowKind } from '../types.ts'
 import { NS, type OcgoKey } from './locales.ts'
 import css from './ocgo.module.css'
 
-/** Poll interval for the host snapshot and the live model provider. */
+/** Poll interval for the host usage snapshot. */
 const POLL_MS = 10_000
 
 /** The masked-prefix shown before the last-4 tail of a secret. */
@@ -59,7 +59,10 @@ const ocgoApi = {
 export type OcgoDockEntryProps = PropsRuntime<'conversation.input.right'> &
   PropsLocale<typeof NS> & {
     dockSessionId?: string | undefined
-    provider?: () => Promise<string | undefined>
+    /** Live provider read from the composer model directory (synchronous). */
+    provider?: () => string | undefined
+    /** Subscribe to provider changes (model switches, catalog updates). */
+    subscribeProvider?: (listener: () => void) => () => void
   }
 
 /** Short window label: 5h / wk / mo. */
@@ -274,9 +277,9 @@ function KeyPanel(props: {
  * @param props - the composed dock entry props.
  */
 export function OcgoDockEntry(props: OcgoDockEntryProps): React.ReactElement | null {
+  const { provider: injectedProvider, subscribeProvider: injectedSubscribeProvider } = props
   const [view, setView] = useState<OcgoUsageView | null>(null)
   const [open, setOpen] = useState(false)
-  const [visible, setVisible] = useState(true)
   // Panel mode: 'view' = windows + footer; 'set' = API-key editor.
   const [mode, setMode] = useState<'view' | 'set'>('view')
   const [config, setConfig] = useState<MaskedConfigView | null>(null)
@@ -286,47 +289,50 @@ export function OcgoDockEntry(props: OcgoDockEntryProps): React.ReactElement | n
   const wrapRef = useRef<HTMLSpanElement>(null)
   const inflightSave = useRef<Promise<boolean> | null>(null)
 
-  // One periodic tick:
-  //   1. resolve the session's CURRENT provider from the live modelSelection
-  //      Session projection and toggle `visible`;
-  //   2. only while visible, fetch the usage snapshot.
+  // Visible only while the session's routed provider is opencode-go. Reading
+  // the composer model directory (the same value the model seat renders) picks
+  // up the shared catalog default that a brand-new session already shows, so
+  // the chip appears before the first message. Subscribing to that store makes
+  // model switches show or hide it immediately instead of on the next poll.
+  const subscribeProvider = useCallback(
+    (onStoreChange: () => void): (() => void) => {
+      if (injectedSubscribeProvider === undefined) return () => {}
+      try {
+        return injectedSubscribeProvider(onStoreChange)
+      } catch {
+        return () => {}
+      }
+    },
+    [injectedSubscribeProvider],
+  )
+  const readProvider = useCallback((): string | undefined => {
+    try {
+      return injectedProvider?.()
+    } catch {
+      return undefined
+    }
+  }, [injectedProvider])
+  const provider = useSyncExternalStore(subscribeProvider, readProvider, () => undefined)
+  const visible = isOpenCodeGo(provider)
+
+  // One periodic tick: fetch the usage snapshot while the chip is visible.
   const pollNow = useCallback(() => {
     let live = true
-    const provider = props.provider
-    const resolveProvider =
-      provider !== undefined
-        ? Promise.resolve(provider()).then(
-            (p) => p ?? undefined,
-            () => undefined,
-          )
-        : Promise.resolve(undefined)
-    resolveProvider.then(
-      (p) => {
-        if (!live) return
-        const shown = isOpenCodeGo(p)
-        setVisible(shown)
-        if (!shown) setOpen(false)
-        if (shown) {
-          ocgoApi.view().then(
-            (snapshot) => {
-              if (live) setView(snapshot)
-            },
-            () => {
-              if (live) setView(null)
-            },
-          )
-        }
+    ocgoApi.view().then(
+      (snapshot) => {
+        if (live) setView(snapshot)
       },
       () => {
-        if (live) setVisible(false)
+        if (live) setView(null)
       },
     )
     return () => {
       live = false
     }
-  }, [props.provider])
+  }, [])
 
   useEffect(() => {
+    if (!visible) return
     const cleanup = pollNow()
     const timer = window.setInterval(pollNow, POLL_MS)
     const onVisibility = (): void => {
@@ -338,7 +344,7 @@ export function OcgoDockEntry(props: OcgoDockEntryProps): React.ReactElement | n
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [pollNow])
+  }, [pollNow, visible])
 
   /** Load the masked config into the editor draft. */
   const loadConfig = useCallback(() => {

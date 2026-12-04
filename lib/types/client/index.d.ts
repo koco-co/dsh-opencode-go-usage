@@ -8,12 +8,13 @@
  * (missing API key, rejected key, or provider failure) it renders a compact
  * `<err:code>` state whose click opens the API-key editor.
  *
- * Provider visibility is decided CLIENT-side from the live model selection:
- * the Session's `modelSelection` projection (the same Host-computed value the
- * composer model seat renders) is read through the client Session object
- * layer, so switching models via `/model` is reflected on the very next poll.
- * The chip renders nothing while the current provider is not `opencode-go`,
- * mirroring pi-ocgo-usage.
+ * Provider visibility is decided CLIENT-side from the live composer model
+ * directory (`ctx.modelDirectories.directoryFor(sessionId).store`) — the same
+ * value the composer model seat renders, including its fallback to the shared
+ * model catalog default, so a brand-new session shows its chip immediately
+ * instead of only after the first message. The store is subscribed to, so a
+ * model switch shows or hides the chip right away. The chip renders nothing
+ * while the current provider is not `opencode-go`, mirroring pi-ocgo-usage.
  * @module @koco-co/dsh-ocgo-usage/client
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis';
@@ -27,18 +28,21 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
         ocgo: OcgoKey;
     }
 }
-/** Required services: slots for the composer tool-row entry, locale for the copy, sessions for the live model read. */
+/** Required services: slots for the composer tool-row entry, locale for the copy, sessions and the model directories for the live provider read. */
 export declare const inject: string[];
 /** The injected business face: the tool row's owning session plus a live provider read. */
 export interface OcgoInjected {
     /** The session this dock entry renders for (slot inject factory arg). */
     dockSessionId: string | undefined;
     /**
-     * Resolve the CURRENT model provider of the dock's session from the live
-     * `modelSelection` Session projection. Undefined when the session has no
-     * selection yet.
+     * Read the CURRENT model provider of the dock's session from the composer
+     * model directory, which already applies the shared catalog default for a
+     * session without an explicit selection. Undefined when the session is not
+     * routable or the catalog has no default yet.
      */
-    provider(): Promise<string | undefined>;
+    provider(): string | undefined;
+    /** Subscribe to provider changes (model switches, catalog/credential updates). */
+    subscribeProvider(listener: () => void): () => void;
 }
 /**
  * Register the usage chip into the composer tool row next to the model selector.
