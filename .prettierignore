@@ -1,0 +1,5 @@
+# Generated or third-party files Prettier must not rewrite.
+node_modules/
+lib/
+pnpm-lock.yaml
+*.tsbuildinfo

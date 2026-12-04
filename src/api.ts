@@ -1,18 +1,27 @@
 /**
- * HTTP fetch + response adapters for dsh-ocgo-usage
+ * HTTP fetch + response adapters for @koco-co/dsh-ocgo-usage
  *
- * Cookie path (current): GET /workspace/<wrk>/go HTML SSR scrape.
- * The opencode.ai dashboard renders usage values inline in
- * `data-slot="usage-item"` blocks; this is the only cookie-authenticated
- * way to read usage today. (The proposed official API from
- * anomalyco/opencode#16513 is not merged yet; when it ships, an apikey
- * path can be added behind the same `NormalizedUsage` shape.)
+ * API-key path: GET `${baseUrl}/zen/go/v1/usage` with
+ * `Authorization: Bearer <OPENCODE_GO_API_KEY>`. The response carries the
+ * rolling 5h / weekly / monthly windows:
  *
- * Adapted from pi-ocgo-usage/src/api.ts.
- * @module dsh-ocgo-usage/api
+ *   { usage: { rolling: { status, percent, resetsAt },
+ *              weekly:  { status, percent, resetsAt },
+ *              monthly: { status, percent, resetsAt } } }
+ *
+ * The key comes from the service (manual override first, then DSH
+ * credentials); this module only performs the HTTP read and normalizes the
+ * payload into {@link NormalizedUsage}.
+ * @module @koco-co/dsh-ocgo-usage/api
  */
 
 import type { NormalizedUsage, OcgoConfig, UsageWindow, UsageWindowKind } from './types.ts'
+
+/** Path of the API-key usage endpoint, relative to the configured base URL. */
+export const USAGE_PATH = '/zen/go/v1/usage'
+
+/** The three windows the endpoint is expected to report. */
+const WINDOW_KINDS: readonly UsageWindowKind[] = ['rolling', 'weekly', 'monthly']
 
 // ============================================================================
 // Errors
@@ -33,8 +42,12 @@ export class UsageError extends Error {
 // HTTP wrapper
 // ============================================================================
 
-/** Text fetch with structured errors (cookie SSR path). */
-async function safeFetchText(url: string, headers: Record<string, string>, timeoutMs: number): Promise<string> {
+/** JSON fetch with structured errors (API-key path). */
+async function safeFetchJson(
+  url: string,
+  headers: Record<string, string>,
+  timeoutMs: number,
+): Promise<unknown> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
@@ -44,9 +57,13 @@ async function safeFetchText(url: string, headers: Record<string, string>, timeo
       signal: controller.signal,
     })
     if (!res.ok) {
-      throw new UsageError(`HTTP ${res.status} for ${sanitizeUrl(url)}`, `http${res.status}`)
+      throw httpError(res.status, url)
     }
-    return await res.text()
+    try {
+      return (await res.json()) as unknown
+    } catch {
+      throw new UsageError('Usage endpoint returned invalid JSON', 'invalid')
+    }
   } catch (e) {
     if (e instanceof UsageError) throw e
     if (e instanceof Error && e.name === 'AbortError') {
@@ -56,6 +73,23 @@ async function safeFetchText(url: string, headers: Record<string, string>, timeo
   } finally {
     clearTimeout(timer)
   }
+}
+
+/** Map an HTTP status to a stable, browser-safe error code. */
+function httpError(status: number, url: string): UsageError {
+  if (status === 401 || status === 403) {
+    return new UsageError(
+      `API key was rejected (HTTP ${status}); check the opencode-go key in DSH settings`,
+      'unauthorized',
+    )
+  }
+  if (status === 404) {
+    return new UsageError(`Usage endpoint not found (HTTP 404 for ${sanitizeUrl(url)})`, 'notfound')
+  }
+  if (status === 429) {
+    return new UsageError('OpenCode rate-limited the usage query (HTTP 429)', 'ratelimited')
+  }
+  return new UsageError(`HTTP ${status} for ${sanitizeUrl(url)}`, `http${status}`)
 }
 
 /** Strip query params from a URL for safe error messages. */
@@ -69,192 +103,104 @@ function sanitizeUrl(url: string): string {
 }
 
 // ============================================================================
-// Cookie path: GET /workspace/<wrk>/go (SSR HTML scrape)
+// API-key path: GET /zen/go/v1/usage
 // ============================================================================
 
-interface SSRUsageItem {
-  readonly label: string
-  readonly percent: number
-  readonly resetsIn: string
-}
-
-/** Fetch usage through the cookie path. Throws UsageError on any failure. */
-export async function fetchViaCookie(cfg: OcgoConfig): Promise<Omit<NormalizedUsage, 'updatedAt'>> {
-  if (!cfg.cookie || !cfg.workspaceID) {
-    throw new UsageError('Missing cookie or workspaceID for cookie path', 'noconfig')
+/** Fetch usage through the API-key path. Throws UsageError on any failure. */
+export async function fetchViaApiKey(
+  apiKey: string,
+  cfg: OcgoConfig,
+  now = Date.now(),
+): Promise<Omit<NormalizedUsage, 'updatedAt'>> {
+  if (!apiKey) {
+    throw new UsageError(
+      'No API key: configure opencode-go in DSH settings or set a manual key',
+      'noconfig',
+    )
   }
-  const url = `${cfg.baseUrl}/workspace/${encodeURIComponent(cfg.workspaceID)}/go`
-  const html = await safeFetchText(
-    url,
-    { Cookie: cfg.cookie, Accept: 'text/html' },
+  const base = cfg.baseUrl.replace(/\/+$/, '')
+  const payload = await safeFetchJson(
+    `${base}${USAGE_PATH}`,
+    {
+      Authorization: `Bearer ${apiKey}`,
+      Accept: 'application/json',
+    },
     cfg.timeoutMs,
   )
-  const parsed = fromSSRHTML(html)
-  // The page 302-redirects to the login page when the cookie is invalid;
-  // that page parses as empty, which is indistinguishable from "no windows".
-  // Only report success when at least one window was found.
-  if (parsed.rolling === undefined && parsed.weekly === undefined && parsed.monthly === undefined) {
-    throw new UsageError('Usage page parsed empty (cookie expired or invalid?)', 'http302')
-  }
-  return parsed
+  return fromUsagePayload(payload, now)
 }
 
-/**
- * Parse the opencode console SSR HTML page and extract the three usage
- * windows. Reset times are emitted as English phrases inside
- * `data-slot="reset-time"` (e.g. "Resets in 2 hours 29 minutes"). We parse
- * them into a coarse `resetInSec` estimate; precise second-level resets are
- * not needed for display.
- */
-export function fromSSRHTML(html: string): Omit<NormalizedUsage, 'updatedAt'> {
-  // Each usage-item is a `<div data-slot="usage-item">...</div>` block, but
-  // the markup inside may itself contain nested divs (usage-header,
-  // progress bar, ...). Instead of trying to find the block's closing tag
-  // with a regex, we slice between consecutive item start tags — that keeps
-  // the whole block (including any nested divs) in one piece.
-  const itemStartRe = /<div[^>]*data-slot="usage-item"/g
-  const starts: number[] = []
-  let startMatch = itemStartRe.exec(html)
-  while (startMatch !== null) {
-    starts.push(startMatch.index)
-    startMatch = itemStartRe.exec(html)
-  }
+/** The raw API window shape (only the fields this plugin reads). */
+interface ApiUsageWindow {
+  readonly status?: unknown
+  readonly percent?: unknown
+  readonly resetsAt?: unknown
+}
 
-  const items: SSRUsageItem[] = []
-  for (let i = 0; i < starts.length; i++) {
-    const block = html.slice(starts[i], starts[i + 1] ?? html.length)
-    const labelMatch = block.match(/data-slot="usage-label"[^>]*>([^<]+)</)
-    const valueMatch = block.match(/data-slot="usage-value"[\s\S]*?<!--\$-->\s*(\d+)\s*<!--\/-->/)
-    // The page renders the reset phrase in the UI locale — "Resets in"
-    // (en) or "重置于" (zh) — so accept both.
-    const resetMatch = block.match(
-      /data-slot="reset-time"[\s\S]*?(?:Resets in|重置于)(?:<!--\/-->\s*)?([\s\S]*?)(?:<!--\/-->|<\/span>)/,
-    )
-    if (!labelMatch || !valueMatch) continue
-    const label = labelMatch[1]?.trim() ?? ''
-    const percent = Number.parseInt(valueMatch[1] ?? '0', 10)
-    const resetsIn = resetMatch ? stripHtmlComments(resetMatch[1] ?? '').trim() : ''
-    items.push({ label, percent, resetsIn })
+/** Normalize the API response body into the shared usage shape. */
+export function fromUsagePayload(
+  payload: unknown,
+  now = Date.now(),
+): Omit<NormalizedUsage, 'updatedAt'> {
+  const usage = (payload as { usage?: unknown } | null | undefined)?.usage
+  if (usage === null || typeof usage !== 'object') {
+    throw new UsageError('Unexpected usage response: missing `usage` object', 'invalid')
   }
-
+  const windows = usage as Record<string, unknown>
   const result: {
     rolling?: UsageWindow
     weekly?: UsageWindow
     monthly?: UsageWindow
   } = {}
-  for (const item of items) {
-    const kind = labelToKind(item.label)
-    if (!kind) continue
+
+  for (const kind of WINDOW_KINDS) {
+    const raw = windows[kind]
+    if (raw === null || typeof raw !== 'object') continue
+    const window = raw as ApiUsageWindow
+    const percentRaw = Number(window.percent)
+    if (!Number.isFinite(percentRaw)) continue
+    const percent = clampPercent(percentRaw)
+    const resetInSec = resetInSeconds(window.resetsAt, now)
     result[kind] = {
       kind,
-      percent: clampPercent(item.percent),
-      resetInSec: parseDurationToSec(item.resetsIn),
-      status: item.percent >= 100 ? 'rate-limited' : 'ok',
+      percent,
+      resetInSec,
+      status: percent >= 100 ? 'rate-limited' : 'ok',
     }
+  }
+
+  if (result.rolling === undefined && result.weekly === undefined && result.monthly === undefined) {
+    throw new UsageError('Usage response contained no readable windows', 'invalid')
   }
   return result
 }
 
-function labelToKind(label: string): UsageWindowKind | undefined {
-  const lower = label.toLowerCase()
-  // English labels ("Rolling Usage", "Weekly Usage", "Monthly Usage").
-  if (lower.startsWith('rolling')) return 'rolling'
-  if (lower.startsWith('weekly')) return 'weekly'
-  if (lower.startsWith('monthly')) return 'monthly'
-  // Chinese labels rendered for zh locale ("滚动用量", "每周用量", "每月用量").
-  if (lower.startsWith('滚动')) return 'rolling'
-  if (lower.startsWith('每周')) return 'weekly'
-  if (lower.startsWith('每月')) return 'monthly'
-  return undefined
-}
-
-/** Strip SolidStart HTML comments `<!-- ... -->` from a string. */
-function stripHtmlComments(s: string): string {
-  return s.replace(/<!--[\s\S]*?-->/g, '').trim()
-}
-
-/**
- * Parse a human duration phrase into seconds. Examples (English plus the
- * Chinese renderings used by the zh locale):
- *   "2 hours 29 minutes" → 8940      "2 小时 29 分钟" → 8940
- *   "45 minutes"          → 2700     "45 分钟"         → 2700
- *   "5 days"              → 432000   "5 天"            → 432000
- *   "30 seconds"          → 30       "30 秒"           → 30
- *   "1 week"              → 604800   "1 周"            → 604800
- *   "1 month"             → 2592000  "1 个月"          → 2592000
- *   "1 year"              → 31536000 "1 年"            → 31536000
- *
- * Returns 0 on unrecognized input.
- */
-export function parseDurationToSec(phrase: string): number {
-  if (!phrase) return 0
-  // Defensive: SolidStart may leave `<!--/-->` markers inside the captured
-  // reset phrase; strip them before matching (see stripHtmlComments).
-  const cleaned = phrase.replace(/<!--[\s\S]*?-->/g, ' ')
-  const p = cleaned.trim().replace(/\s+/g, ' ').toLowerCase()
-  if (!p) return 0
-
-  const re = /(\d+)\s*(?:个\s*)?(second|minute|hour|day|week|month|year|秒|分钟|小时|天|周|月|年)s?/g
-  let total = 0
-  let matched = false
-  let m = re.exec(p)
-  while (m !== null) {
-    const n = Number.parseInt(m[1] ?? '0', 10)
-    const unit = m[2] ?? ''
-    matched = true
-    switch (unit) {
-      case 'second':
-      case '秒':
-        total += n
-        break
-      case 'minute':
-      case '分钟':
-        total += n * 60
-        break
-      case 'hour':
-      case '小时':
-        total += n * 3600
-        break
-      case 'day':
-      case '天':
-        total += n * 86400
-        break
-      case 'week':
-      case '周':
-        total += n * 604800
-        break
-      case 'month':
-      case '月':
-        total += n * 2592000 // 30 days; coarse but adequate for display
-        break
-      case 'year':
-      case '年':
-        total += n * 31536000
-        break
-    }
-    m = re.exec(p)
-  }
-  return matched ? total : 0
+/** Seconds from `now` until an ISO `resetsAt` (0 when absent/unparseable). */
+function resetInSeconds(value: unknown, now: number): number {
+  if (typeof value !== 'string' || value.length === 0) return 0
+  const at = Date.parse(value)
+  if (!Number.isFinite(at)) return 0
+  return Math.max(0, Math.round((at - now) / 1000))
 }
 
 // ============================================================================
 // Orchestrator
 // ============================================================================
 
-/**
- * Fetch usage with the current config (cookie path only today) and stamp
- * the fetch timestamp so the UI can show data freshness.
- */
-export async function fetchUsage(cfg: OcgoConfig): Promise<NormalizedUsage> {
-  const data = await fetchViaCookie(cfg)
-  return { ...data, updatedAt: Date.now() }
+/** Fetch usage with the resolved API key and stamp the fetch timestamp. */
+export async function fetchUsage(
+  apiKey: string,
+  cfg: OcgoConfig,
+  now = Date.now(),
+): Promise<NormalizedUsage> {
+  const data = await fetchViaApiKey(apiKey, cfg, now)
+  return { ...data, updatedAt: now }
 }
 
 // ============================================================================
 // Internal helpers
 // ============================================================================
 
-function clampPercent(n: number | undefined): number {
-  if (n === undefined) return 0
+function clampPercent(n: number): number {
   return Math.max(0, Math.min(100, Math.floor(n)))
 }

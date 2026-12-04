@@ -1,7 +1,7 @@
 /**
- * Provider matching for dsh-ocgo-usage: decide when the chip should show.
+ * Provider matching for @koco-co/dsh-ocgo-usage: decide when the chip should show.
  * Pure and shared so the client logic is unit-testable without a browser.
- * @module dsh-ocgo-usage/provider
+ * @module @koco-co/dsh-ocgo-usage/provider
  */
 
 /** The provider whose model selection shows the chip. */

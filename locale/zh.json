@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "OpenCode Go 用量",
+    "description": "在输入框工具行、模型选择器旁显示当前会话所用 OpenCode Go 订阅的用量：5 小时滚动、每周、每月三个窗口的百分比与重置倒计时，并按阈值配色。插件直接读取 DSH 为 opencode-go 提供商保存的 API Key，无需额外配置；当前模型不是该提供商时 chip 自动隐藏。"
+  }
+}

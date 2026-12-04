@@ -1,6 +1,6 @@
 /**
- * dsh-ocgo-usage locale dictionaries (zh/en).
- * @module dsh-ocgo-usage/client/locales
+ * @koco-co/dsh-ocgo-usage locale dictionaries (zh/en).
+ * @module @koco-co/dsh-ocgo-usage/client/locales
  */
 /** Dictionary namespace this package registers. */
 export declare const NS = "ocgo";
@@ -8,7 +8,7 @@ export declare const NS = "ocgo";
 export declare const zh: {
     readonly 'ocgo.unavailable': "用量不可用";
     readonly 'ocgo.error': "查询失败：{code}";
-    readonly 'ocgo.noconfig': "未配置：请设置 OPENCODE_GO_COOKIE 与 OPENCODE_GO_WORKSPACE_ID（或 $DSH_HOME/ocgo-usage.json）";
+    readonly 'ocgo.noconfig': "未找到 API Key：请先在 DSH 中配置 opencode-go 模型（会自动读取 OPENCODE_GO_API_KEY）";
     readonly 'ocgo.refresh': "刷新";
     readonly 'ocgo.fetchedAt': "upd {time}";
     readonly 'ocgo.rolling': "5h 滚动";
@@ -21,15 +21,21 @@ export declare const zh: {
     readonly 'ocgo.sep': "·";
     readonly 'ocgo.set': "设置";
     readonly 'ocgo.save': "保存";
-    readonly 'ocgo.workspaceID': "workspace id";
-    readonly 'ocgo.cookie': "cookie";
+    readonly 'ocgo.saving': "验证中…";
+    readonly 'ocgo.clearManual': "清除手动 Key";
+    readonly 'ocgo.apiKey': "API Key";
+    readonly 'ocgo.apiKeyHint': "留空则使用 DSH 中为 opencode-go 配置的 Key，保存前会先验证。";
+    readonly 'ocgo.autoFound': "已从 DSH 自动读取：••••{tail}";
+    readonly 'ocgo.autoMissing': "DSH 中未找到 OPENCODE_GO_API_KEY";
+    readonly 'ocgo.manualActive': "手动 Key 生效：••••{tail}";
+    readonly 'ocgo.saveFailed': "保存失败：{message}";
     readonly 'ocgo.setHint': "点击外部或按 Esc 保存";
 };
 /** English copy. */
 export declare const en: {
     readonly 'ocgo.unavailable': "usage unavailable";
     readonly 'ocgo.error': "Query failed: {code}";
-    readonly 'ocgo.noconfig': "Not configured: set OPENCODE_GO_COOKIE and OPENCODE_GO_WORKSPACE_ID (or $DSH_HOME/ocgo-usage.json)";
+    readonly 'ocgo.noconfig': "No API key found: configure an opencode-go model in DSH first (OPENCODE_GO_API_KEY is read automatically)";
     readonly 'ocgo.refresh': "Refresh";
     readonly 'ocgo.fetchedAt': "upd {time}";
     readonly 'ocgo.rolling': "5h Rolling";
@@ -42,8 +48,14 @@ export declare const en: {
     readonly 'ocgo.sep': "·";
     readonly 'ocgo.set': "Set";
     readonly 'ocgo.save': "Save";
-    readonly 'ocgo.workspaceID': "workspace id";
-    readonly 'ocgo.cookie': "cookie";
+    readonly 'ocgo.saving': "Checking…";
+    readonly 'ocgo.clearManual': "Clear manual key";
+    readonly 'ocgo.apiKey': "API Key";
+    readonly 'ocgo.apiKeyHint': "Leave empty to use the key DSH configured for opencode-go; it is validated before saving.";
+    readonly 'ocgo.autoFound': "Read from DSH: ••••{tail}";
+    readonly 'ocgo.autoMissing': "OPENCODE_GO_API_KEY not found in DSH";
+    readonly 'ocgo.manualActive': "Manual key active: ••••{tail}";
+    readonly 'ocgo.saveFailed': "Save failed: {message}";
     readonly 'ocgo.setHint': "click outside or press Esc to save";
 };
 /** Key type of the dictionary (for the LocaleNamespaceMap merge). */

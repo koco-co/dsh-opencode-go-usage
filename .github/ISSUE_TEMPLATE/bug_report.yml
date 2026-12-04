@@ -1,0 +1,65 @@
+name: Bug report
+description: Something in the chip, panel, or API behaves unexpectedly.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please do not include API keys, cookies, or workspace ids — the
+        plugin's error states and masked tails are enough to diagnose most problems.
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Plugin version
+      description: Shown by `dsh plugin list` or at the top of the package page.
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: dsh-version
+    attributes:
+      label: DeepSeek Harness version
+      placeholder: 0.2.2-rc.5
+    validations:
+      required: true
+  - type: dropdown
+    id: profile
+    attributes:
+      label: Profile
+      options:
+        - web
+        - desktop
+        - other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Select an opencode-go model
+        2. Click the usage chip
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: Include the chip's error code (`noconfig`, `unauthorized`, `http503`, …) when relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: Harness or plugin manager output, with secrets removed.
+      render: text
+    validations:
+      required: false

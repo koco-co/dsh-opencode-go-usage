@@ -1,0 +1,85 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
+adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.0.0] - 2026-12-04
+
+First release under the scoped package name, standardized to the official DeepSeek Harness plugin
+layout and prepared for npm publication and dsh-market listing.
+
+### Added
+
+- Original icon (`icon.svg`, 36×36 three-segment ring gauge in the feature palette) and localized
+  plugin metadata (`locale/en.json`, `locale/zh.json`) for the DSH plugin manager and WebUI.
+- Automated checks: Prettier, oxlint, `scripts/check-pack.mjs`, GitHub Actions CI, and a
+  tag-triggered release workflow that publishes with npm provenance.
+- Community files: `CONTRIBUTING.md`, `SECURITY.md`, issue templates, pull request template.
+- `THIRD_PARTY_NOTICES.md` covering the build preset adapted from dsh-balance-meter.
+
+### Changed
+
+- Package renamed to `@koco-co/dsh-ocgo-usage` (repository name unchanged) and version reset to
+  `1.0.0`.
+- Documentation rewritten in English (`README.md`) with a Chinese translation (`README.zh.md`);
+  obsolete cookie/workspace-id instructions removed.
+- The bundle's client registration id now matches the package name, as required by the web client
+  loader (`/plugins/<package-name>/…`).
+- Build config reduced to the host entry point; `src/invariant.ts` (an unused self-check module)
+  and its `./invariant` export were removed.
+- Code formatted and linted; the composer chip was refactored into smaller hooks with unchanged
+  behaviour.
+
+### Fixed
+
+- Usage colours now use the muted green/amber/red palette on both light and dark tiles instead of
+  the previous high-saturation colours.
+
+## [0.2.3] - 2026-12-04
+
+### Changed
+
+- Muted per-window threshold colours: light `#46784e` / `#a3681f` / `#a63f3f`, with dark-mode
+  variants `#86b58f` / `#d8a25f` / `#e08585`.
+
+## [0.2.2] - 2026-12-04
+
+### Added
+
+- Per-window thresholds: the rolling 5-hour window warns at 50% and is critical at 80%, the weekly
+  window at 65%/85%, and the monthly window at 80%/90%; rate-limited windows are always critical.
+
+## [0.2.1] - 2026-12-04
+
+### Changed
+
+- Usage is fetched with the `opencode-go` API key
+  (`GET https://opencode.ai/zen/go/v1/usage`) instead of scraping the console page with a cookie and
+  workspace id.
+- The key is resolved automatically from DSH's `credentials` service (`OPENCODE_GO_API_KEY`), with
+  an optional manual override in the **Set** panel that is validated before being saved.
+- Removed the cookie/workspace-id configuration path, environment variables, and UI.
+
+## [0.2.0] - 2026-12-04
+
+### Changed
+
+- Adapted to DeepSeek Harness `0.2.2-rc.5`: scoped client context, DSH client type augmentations,
+  `conversation.input.right` slot, and the `modelSelection` session projection for provider
+  detection.
+- Declared `engines.dsh` and current peer ranges so the plugin passes the 0.2.x compatibility gate.
+
+## [0.1.1] - 2026-11-28
+
+### Added
+
+- Initial public version: OpenCode Go usage in the DeepSeek Harness composer (rolling, weekly, and
+  monthly windows with reset countdowns).
+
+[1.0.0]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v0.2.3...v1.0.0
+[0.2.3]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v0.2.2...v0.2.3
+[0.2.2]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v0.2.1...v0.2.2
+[0.2.1]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v0.1.1...v0.2.0

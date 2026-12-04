@@ -1,0 +1,68 @@
+# Contributing
+
+Thanks for taking the time to improve `dsh-opencode-go-usage`. This project is a DeepSeek Harness
+bundle, so it follows the dsh plugin conventions (`dsh.bundle` manifest, `cordis.patch.yml`,
+`./client` and `./locale/*.json` exports, `lib/` shipped in the package).
+
+## Development setup
+
+Requirements: Node.js `>=24.9.0` and pnpm `11.7.0` (the exact version is pinned through the
+`packageManager` field; `corepack enable` will select it).
+
+```sh
+pnpm install
+pnpm build      # tsc -b && tsdown -> lib/
+pnpm test
+```
+
+Useful scripts:
+
+| Script               | Purpose                                     |
+| -------------------- | ------------------------------------------- |
+| `pnpm typecheck`     | TypeScript project build without emit       |
+| `pnpm lint`          | oxlint over `src/`                          |
+| `pnpm format`        | Prettier over the repository                |
+| `pnpm test`          | Vitest unit and HTTP-route tests            |
+| `pnpm test:coverage` | Vitest with V8 coverage                     |
+| `pnpm build`         | Production build into `lib/`                |
+| `pnpm check`         | typecheck + lint + test + build             |
+| `pnpm pack:check`    | inspect the tarball that would be published |
+
+To try the plugin in a harness while developing:
+
+```sh
+pnpm build
+dsh plugin --profile web add link:$(pwd)
+```
+
+Restart `dsh web`, refresh the page, and select an `opencode-go` model to see the chip. The Electron
+desktop profile is managed by the app; install through the in-app plugin manager instead.
+
+## Pull requests
+
+- Keep changes focused; describe the problem and the chosen behaviour in the PR description.
+- Add or update tests for behaviour changes. Tests run against a real local HTTP server where the
+  routes are involved.
+- Run `pnpm check` and `pnpm pack:check` before pushing.
+- Use conventional commit subjects (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`).
+- Do not commit secrets, API keys, cookies, or personal harness configuration.
+
+## Design constraints
+
+- The API key must never be sent to the browser. Fetching and normalization happen on the host; the
+  page only sees masked tails.
+- The chip is only rendered while the session's current model uses the `opencode-go` provider,
+  detected from the live `modelSelection` projection.
+- Keep the bundle dependency-free on the client beyond the DSH seed modules (`react`,
+  `react/jsx-runtime`, `@deepseek-ai/cordis`).
+- Keep compatibility with DSH `>=0.2.2-rc.5 <0.3.0`; the compatibility gate reads `engines.dsh`.
+
+## Releases
+
+Maintainers: bump `package.json` and `CHANGELOG.md`, commit, then tag `vX.Y.Z` and push the tag. The
+release workflow publishes to npm with provenance, provided the `NPM_TOKEN` repository secret is set.
+
+## License
+
+By contributing you agree that your contributions are licensed under the MIT License (see
+[LICENSE](./LICENSE)).

@@ -1,4 +1,16 @@
-# Build & tooling caches that must never be committed.
+# Dependencies
 node_modules/
-lib/tsconfig.tsbuildinfo
+
+# Build caches; the published bundle intentionally commits lib/.
 *.tsbuildinfo
+
+# Test coverage
+coverage/
+
+# Logs
+*.log
+
+# Editor and OS files
+.DS_Store
+.idea/
+.vscode/

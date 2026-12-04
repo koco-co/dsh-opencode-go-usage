@@ -1,184 +1,196 @@
 # dsh-opencode-go-usage
 
-[English](README.en.md) | 中文
+[English](README.md) | [中文](README.zh.md)
 
-[![npm](https://img.shields.io/npm/v/dsh-ocgo-usage)](https://www.npmjs.com/package/dsh-ocgo-usage)
+[![npm](https://img.shields.io/npm/v/%40koco-co%2Fdsh-ocgo-usage)](https://www.npmjs.com/package/@koco-co/dsh-ocgo-usage)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
-[![awesome · DSH plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com)
 
-![Footer demo](assets/custom-footer.png)
+A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh) bundle that shows your
+[OpenCode Go](https://opencode.ai/docs/go/) subscription usage in the web GUI's composer tool row,
+next to the model selector.
 
-一个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh) **bundle**，在 Web 界面的输入框上方 dock（与内置 token 统计同位置）显示 [OpenCode Go](https://opencode.ai/docs/go/) 订阅用量。
-
-它是 [pi-ocgo-usage](https://github.com/v587d/pi-ocgo-usage)（Pi 插件）的 Web 对应物：三个用量窗口（5h 滚动 / 每周 / 每月）的百分比与重置倒计时，按阈值变色，让你在窗口耗尽、请求被限流之前就发现。
+It is the web counterpart of [pi-ocgo-usage](https://github.com/v587d/pi-ocgo-usage): percent and
+reset countdown for the three usage windows (rolling 5-hour / weekly / monthly), colour-coded by
+severity, so a window running out is visible before requests get rate-limited.
 
 ```
-OpenCode Go: 5h 0% (1h 23m) · wk 65% (2d 20h) · mo 83% (6d 21h) · upd 20:15
+OpenCode Go: 5h 7% · wk 2% · mo 1% · upd 20:15
 ```
 
-## 特性
+## Features
 
-- **三个窗口** —— 5h 滚动 / 每周 / 每月 的百分比 + 重置倒计时
-- **颜色阈值** —— 正常 → 黄色警告（≥80%）→ 红色错误（≥90% 或已限流）
-- **数据新鲜度** —— `upd HH:MM` 显示最近一次成功抓取时间
-- **轻量轮询** —— 每 10s 轮询（切回标签页立即刷新）；host 端 300s 缓存（TTL 可配）+ 60s 失败冷却，不会频繁打扰 opencode.ai
-- **Provider 感知** —— 仅当会话当前模型走 `opencode-go` provider 时显示；每次轮询读取内存中的实时模型选择（`session.models`，毫秒级），切到 DeepSeek 官方等其它 provider 后一个轮询周期内自动隐藏，切回自动恢复（与 pi-ocgo-usage 行为一致）
-- **点击展开** —— 详情面板显示每个窗口的重置倒计时，左下角 `Set` 可配置凭据，右侧 `refresh upd HH:MM` 手动刷新
-- **内置凭据编辑器** —— 无需碰终端：`Set` 面板直接修改 workspace id 与 cookie（输入框以 `••••` + 末尾 4 位显示，点击外部 / Esc / 保存确认写入）
-- **优雅降级** —— 配置缺失显示 `<err:noconfig>`，HTTP 失败显示 `<err:httpXXX>`；出错时点击 chip 直接进入 Set 面板
-- **Cookie 只在 host 侧** —— 浏览器只访问同源 `/api/ocgo-usage` JSON 端点，cookie 永不进入页面
+- **Three windows** — rolling 5-hour, weekly, and monthly percent with reset countdowns.
+- **Per-window thresholds** — each window turns amber and then red at its own warn/critical
+  percentage; a rate-limited window is always red. The rolling window warns earliest, the monthly
+  window latest.
+- **Data freshness** — `upd HH:MM` shows when the last successful fetch happened.
+- **Light polling** — the chip polls every 10 s (and immediately when the tab becomes visible); the
+  host caches the provider result for 300 s (configurable) and backs off for 60 s after a failure, so
+  opencode.ai is not hammered.
+- **Provider-aware** — visible only while the session's current model uses the `opencode-go`
+  provider. The live `modelSelection` projection is read on every poll, so switching to another
+  provider hides the chip within one interval and switching back restores it.
+- **Reads the key DSH already has** — resolves the `OPENCODE_GO_API_KEY` credential DSH stores for
+  the `opencode-go` provider; no cookie, workspace id, or extra configuration is required.
+- **Optional manual override** — the chip's **Set** panel accepts another API key. The key is
+  validated with a real usage request before it is saved, and a rejected key is never written. A
+  manual key takes precedence over the automatic one.
+- **Graceful errors** — a missing key shows `<err:noconfig>`, a rejected key `<err:unauthorized>`,
+  an HTTP failure `<err:httpXXX>`; clicking the failing chip opens the Set panel directly.
+- **The key never reaches the browser** — the page only talks to same-origin `/api/ocgo-usage`
+  endpoints; the automatic key stays on the host, and the Set panel only ever sees `••••` plus the
+  last four characters.
 
-> **⚠️ 需要 OpenCode Go 会话 cookie。** 该 cookie 是完整用户会话（不是 API key），可访问你 OpenCode 账户的全部内容。请像对待密码一样对待它——见 [配置](#配置)。
+## Requirements
 
-## 环境要求
+- DeepSeek Harness `0.2.2-rc.5` or newer (`<0.3.0`), web profile.
+- The `opencode-go` model provider configured in DSH with an API key (Settings → Models →
+  `opencode-go`).
+- pnpm available on `PATH` when installing from the CLI (`dsh plugin` forwards to pnpm).
 
-- DeepSeek Harness `0.1.0-rc.6` 或更新（web profile）
-- `PATH` 上有 pnpm（`dsh plugin` 需要）
+## Install
 
-## 安装
+This is a standard dsh **bundle**: `package.json` declares `dsh.bundle`, so installing it adds the
+package to the profile and its patch inserts the plugin row. The repository ships the prebuilt
+`lib/`, so installing needs no build step or build permission.
 
-这是一个标准的 dsh **bundle**：`package.json` 声明了 `dsh.bundle`，通过 `dsh plugin --profile web add <spec>` 安装（pnpm 转发器），自动加入 profile 的 `dsh.profile.bundles`。仓库内置预构建的 `lib/` 产物，**安装无需任何构建步骤或构建权限**——遵循官方 [publish 指南](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.md)。
-
-### 从 GitHub 安装（推荐）
+### From npm (recommended)
 
 ```sh
-dsh plugin --profile web add github:v587d/dsh-opencode-go-usage
+dsh plugin --profile web add @koco-co/dsh-ocgo-usage
 ```
 
-因为 `lib/` 已提交到仓库，pnpm 直接安装构建好的包，不会要求构建脚本授权。
+For the Electron desktop app, open **Settings → Plugins** and add the same package spec through the
+in-app plugin manager. The `desktop` profile is managed by the application and the CLI refuses to
+write it.
 
-### 从 npm 安装（发布后）
+### From GitHub
 
 ```sh
-dsh plugin --profile web add dsh-ocgo-usage
+dsh plugin --profile web add github:koco-co/dsh-opencode-go-usage
 ```
 
-> **关于包名：** 仓库名为 `dsh-opencode-go-usage`，但 npm 上同名包已被他人抢先占用（一个功能类似的第三方插件），因此 npm 发布名定为 `dsh-ocgo-usage`。GitHub 安装（推荐）不受影响：`dsh plugin --profile web add github:v587d/dsh-opencode-go-usage`。
+The in-app plugin manager accepts the same GitHub spec (a commit-pinned spec is recommended).
 
-### 从 tarball 安装
-
-```sh
-pnpm pack            # 在本仓库内 → dsh-ocgo-usage-0.1.0.tgz
-dsh plugin --profile web add ./dsh-ocgo-usage-0.1.0.tgz
-```
-
-### 本地开发安装
+### Local development
 
 ```sh
-git clone https://github.com/v587d/dsh-opencode-go-usage.git
+git clone https://github.com/koco-co/dsh-opencode-go-usage.git
 cd dsh-opencode-go-usage
 pnpm install
-pnpm run build
+pnpm build
 dsh plugin --profile web add link:$(pwd)
 ```
 
-**重启 `dsh web` 并刷新页面**，chip 出现在输入框上方的 dock。不启动即可验证插件层已组合：
+Restart `dsh web` if it is already running and refresh the page. The chip appears in the composer
+tool row next to the model selector.
 
-```sh
-dsh --profile web --dump-config   # 应显示 "# == dsh-ocgo-usage" 层
-```
+## Usage
 
-## 配置
+Click the chip to expand the detail panel: each window shows its full name, percentage, and reset
+countdown. The footer offers **Set**, **Refresh**, and the last update time.
 
-### 方式一：界面内 Set 面板（最简单）
+- The chip renders only when the session's current model uses `opencode-go`. Switching the model
+  hides or restores it within one poll interval.
+- If the key is missing or rejected, the chip renders an error state; click it to open the Set panel.
+- Turn the plugin off by setting `enabled: false` on its config row in the profile's
+  `cordis.patch.yml` (advanced).
 
-点击 chip 展开详情 → 左下角 `Set` → 输入 workspace id 与 cookie（已设置的值以 `••••` + 末尾 4 位显示，聚焦即可输入新值）→ 点击外部 / Esc / 保存按钮确认，立即生效。
+## Configuration
 
-![Set editor](assets/set-cookie-wid.png)
+### Automatic key (default, no configuration)
 
-### 方式二：环境变量（与 pi-ocgo-usage 同名）
+On every query the host resolves `OPENCODE_GO_API_KEY` through DSH's `credentials` service — the
+same key you configured for the `opencode-go` provider. Once that provider is configured, the chip
+shows real usage with no further setup.
 
-```sh
-export OPENCODE_GO_COOKIE="auth=Fe26.2*...; oc_locale=en"
-export OPENCODE_GO_WORKSPACE_ID="wrk_01XXXXXXXXXXXXXXXXXXXXXXXX"
-```
+### Manual override (optional)
 
-### 方式三：配置文件
+Click the chip → **Set** → enter another API key → **Save** (or click outside / press Esc). The host
+validates the key with a real usage request first:
 
-写入 `$DSH_HOME/ocgo-usage.json`（默认 `~/.dsh/ocgo-usage.json`）：
+- a valid key is written to `$DSH_HOME/ocgo-usage.json` and takes effect immediately;
+- a rejected key (401/403) shows the error inside the panel and does **not** overwrite the existing
+  configuration.
+
+**Clear manual key** removes the override and returns to the automatic DSH key.
+
+### Config file
+
+`$DSH_HOME/ocgo-usage.json` (default `~/.dsh/ocgo-usage.json`), holds only the manual override:
 
 ```jsonc
 {
-  "cookie": "auth=Fe26.2*...; oc_locale=en",
-  "workspaceID": "wrk_01XXXXXXXXXXXXXXXXXXXXXXXX"
+  "apiKey": "oc_sk_...",
 }
 ```
 
-```sh
-chmod 600 ~/.dsh/ocgo-usage.json
-```
+The file is written with `0600` permissions.
 
-优先级：环境变量 > 配置文件 > 内置默认。
+**Precedence:** manual override (config file) > DSH `OPENCODE_GO_API_KEY` credential > none (the chip
+shows `noconfig`).
 
-### 可选覆盖项
+### Optional environment overrides
 
-| 环境变量 | 默认值 | 说明 |
-|---|---|---|
-| `OPENCODE_GO_BASE_URL` | `https://opencode.ai` | API 基础地址 |
-| `OPENCODE_GO_CACHE_TTL` | `300` | host 缓存秒数，范围 60–3600 |
-| `OPENCODE_GO_TIMEOUT_MS` | `10000` | HTTP 超时 |
+| Variable                 | Default               | Description                               |
+| ------------------------ | --------------------- | ----------------------------------------- |
+| `OPENCODE_GO_BASE_URL`   | `https://opencode.ai` | API base URL                              |
+| `OPENCODE_GO_CACHE_TTL`  | `300`                 | host cache in seconds, clamped to 60–3600 |
+| `OPENCODE_GO_TIMEOUT_MS` | `10000`               | HTTP timeout in milliseconds              |
 
-组合层配置（`~/.dsh/profiles/web/cordis.patch.yml`）：
+## How it works
 
-```yaml
-- id: ocgo-usage
-  config:
-    enabled: false    # 总开关，默认 true
-```
+- **Host half** (`src/index.ts`, `src/service.ts`, `src/credentials.ts`, `src/api.ts`,
+  `src/routes.ts`) resolves the DSH credential or the manual key, calls
+  `GET https://opencode.ai/zen/go/v1/usage` with `Authorization: Bearer`, normalizes
+  `usage.rolling / weekly / monthly` from `{ percent, resetsAt, status }` to
+  `{ percent, resetInSec, status }`, and caches the result. It serves the browser through the
+  same-origin JSON endpoints `/api/ocgo-usage`, `/api/ocgo-usage/refresh`, and
+  `/api/ocgo-usage/config`.
+- **Browser half** (`src/client/`) registers the chip in the `conversation.input.right` slot, polls
+  the host endpoints every 10 s, colours the three windows by severity, and decides visibility from
+  the live `modelSelection` projection.
 
-> **Cookie 过期：** `auth` cookie 签发后有效期 1 年。过期（或被吊销）后页面 302 跳转到登录页，chip 显示 `<err:http302>` 而非过期数字。重新登录 opencode.ai 后，通过 Set 面板更新 cookie 即可。
+The browser never sees the full key; fetching and normalization happen entirely on the host.
 
-## 使用
+## Security
 
-点击 chip 展开详情面板：每个窗口显示完整名称、百分比与重置倒计时；右下角 `refresh upd HH:MM` 手动刷新并显示数据时间。
+- The API key is stored by DSH's credentials service; the plugin reads it per query through
+  `ctx.credentials.resolve()`, never logs it, and never puts it into error messages.
+- A manual override is written to `$DSH_HOME/ocgo-usage.json` with `chmod 600`; the browser only sees
+  a masked tail.
+- Saving a manual key requires one real usage request first, so a typo is not persisted.
+- The config write endpoint requires `application/json`, which forces a CORS preflight for
+  cross-origin pages.
 
-![Usage detail](assets/usage-detail.png)
-
-## 工作原理
-
-- **Host 半**（`src/index.ts`、`src/service.ts`、`src/api.ts`、`src/routes.ts`）—— 携带 cookie 抓取 `GET /workspace/<wrk>/go`，解析 SSR 渲染的 `data-slot="usage-item"` 块为每个窗口的 `{percent, resetInSec, status}`，缓存结果，通过同源 JSON 端点 `/api/ocgo-usage`（+ `/api/ocgo-usage/refresh`、`/api/ocgo-usage/config`）提供数据。
-- **浏览器半**（`src/client/`）—— 向 `conversation.composer.dock` slot 注册 chip，每 10s 轮询 host 端点，按严重级别着色渲染三个窗口；可见性来自 `session.models` 的实时 provider 判断。
-
-浏览器永远看不到 cookie；抓取与解析全部在 host 侧完成。
-
-## 安全
-
-- `auth` cookie 是**完整的 OpenCode 用户会话**。任何人拿到它都能访问你账户内的所有 workspace、订阅与账单信息。
-- 插件**绝不**记录 cookie、不把它放进错误信息、不发送给浏览器。
-- 配置编辑器只把新值写入 `$DSH_HOME/ocgo-usage.json`（chmod 600），浏览器始终只看到 `••••` + 末尾 4 位的掩码视图。
-
-## 开发
+## Development
 
 ```sh
 pnpm install
-pnpm run build     # tsc -b && tsdown → lib/
-pnpm run typecheck # tsc -b --pretty false
-pnpm test          # vitest run（解析器 / 配置 / 服务）
+pnpm typecheck   # tsc -b --pretty false
+pnpm lint        # oxlint src
+pnpm format      # prettier --write .
+pnpm test        # vitest run
+pnpm build       # tsc -b && tsdown → lib/
+pnpm check       # typecheck + lint + test + build
+pnpm pack:check  # inspect the packed tarball file list
 ```
 
-构建配置（`shared/tsdown.client.ts`）改编自 [dsh-balance-meter](https://github.com/Ghost011118/dsh-balance-meter)（BSD-3-Clause），后者是官方 DSH `packages/client/tsdown.client.ts` 的副本——它产出 web shell 模块表所需的 `window.__ModuleLoader__.load({id, factory})` 闭包工厂产物。
+The client build preset (`shared/tsdown.client.ts`) is adapted from
+[dsh-balance-meter](https://github.com/Ghost011118/dsh-balance-meter) (BSD-3-Clause), itself a copy
+of the official DSH `packages/client/tsdown.client.ts`; it emits the
+`window.__ModuleLoader__.load({ id, factory })` closure-factory artifact the web shell expects. See
+[THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
+
+## Compatibility
+
+- DeepSeek Harness `>=0.2.2-rc.5 <0.3.0`.
+- Node.js `>=24.9.0` for building from source.
 
 ## License
 
-MIT —— 见 [LICENSE](./LICENSE)。
+MIT — see [LICENSE](./LICENSE).
 
 ## Changelog
 
-### v2.0.0 - 中英双语支持
-
-**🎉 重大更新：现在支持中文界面了！**
-
-- **🌏 国际化 (i18n) 支持**：自动识别 DeepSeek Harness 的中文/英文界面语言
-  - 新增中文标签解析：`滚动用量`、`每周用量`、`每月用量`
-  - 新增中文时间单位支持：秒、分钟、小时、天、周、月、年
-  - 智能匹配中英文重置提示：`Resets in` / `重置于`
-- **🎨 深色模式优化**：调整 Logo 在深色主题下的对比度，视觉更舒适
-- **🧪 完整测试覆盖**：新增中文场景单元测试，确保解析准确性
-
-特别感谢 [@waknow](https://github.com/waknow) 贡献了核心的中文本地化功能！🙏
-
-> 💡 **版本选择建议**：
-> - 喜欢纯英文界面？继续使用 [v1.1.0](https://github.com/v587d/dsh-opencode-go-usage/releases/tag/v1.1.0)
-> - 需要中英双语支持？升级到 v2.0.0+
-
----
+See [CHANGELOG.md](./CHANGELOG.md).

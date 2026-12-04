@@ -1,4 +1,4 @@
-/* dsh-ocgo-usage composer tool-row chip styles. */
+/* @koco-co/dsh-ocgo-usage composer tool-row chip styles. */
 .wrap {
   position: relative;
   display: inline-flex;
@@ -53,25 +53,30 @@
   transform: rotate(180deg);
 }
 
-.segWarn50 {
-  color: var(--dsw-static-amber-400, #f7ad31);
+.segOk {
+  color: #46784e;
 }
 
-.segWarn60 {
-  color: var(--dsw-static-amber-500, #f59e0b);
+.segWarn {
+  color: #a3681f;
 }
 
-.segWarn70 {
-  color: var(--dsw-static-amber-600, #dd8629);
-}
-
-.segErr80 {
-  color: var(--dsw-alias-state-error-primary, #dc2626);
-}
-
-.segCrit90 {
-  color: var(--dsw-alias-state-error-primary, #dc2626);
+.segCrit {
+  color: #a63f3f;
   font-weight: 600;
+}
+
+/* The fixed palette needs lighter variants on the dark canvas to stay legible. */
+:global([data-ds-dark-theme]) .segOk {
+  color: #86b58f;
+}
+
+:global([data-ds-dark-theme]) .segWarn {
+  color: #d8a25f;
+}
+
+:global([data-ds-dark-theme]) .segCrit {
+  color: #e08585;
 }
 
 .details {

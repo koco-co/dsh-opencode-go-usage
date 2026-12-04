@@ -1,15 +1,16 @@
 /**
- * dsh-ocgo-usage HTTP routes — the browser half talks to the host through
+ * @koco-co/dsh-ocgo-usage HTTP routes — the browser half talks to the host through
  * plain same-origin JSON endpoints (`/api/ocgo-usage`, `/api/ocgo-usage/refresh`
- * and the config editor `/api/ocgo-usage/config`), which the host answers from
- * the cached OpenCode Go usage read. The client never sees the cookie — the
- * config editor serves only masked tails and accepts new values to write.
- * @module dsh-ocgo-usage/routes
+ * and the API-key editor `/api/ocgo-usage/config`), which the host answers from
+ * the cached OpenCode Go usage read. The client never sees the full key — the
+ * editor serves masked tails and validates a new key before writing it.
+ * @module @koco-co/dsh-ocgo-usage/routes
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
-import { maskedConfigView, writeConfigFile } from './config.ts'
+import { UsageError } from './api.ts'
+import { writeConfigFile } from './config.ts'
 import type { OcgoUsageService, OcgoUsageView } from './service.ts'
 
 /** Browser-facing base path of the usage API. */
@@ -65,34 +66,61 @@ function getRoute(path: string, run: () => Promise<OcgoUsageView>): WebRoute {
     path,
     handler: (req: IncomingMessage, res: ServerResponse): void => {
       if (!requireMethod(req, res, 'GET')) return
-      Promise.resolve(run()).then((value) => json(res, 200, value), (error) => {
-        json(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) })
-      })
+      Promise.resolve(run()).then(
+        (value) => json(res, 200, value),
+        (error) => {
+          json(res, 500, {
+            ok: false,
+            error: error instanceof Error ? error.message : String(error),
+          })
+        },
+      )
     },
   }
 }
 
+/** Describe a failed config write for the browser without leaking the key. */
+function writeError(error: unknown): { status: number; body: unknown } {
+  if (error instanceof UsageError) {
+    return {
+      status: 400,
+      body: { ok: false, error: error.code, message: error.message },
+    }
+  }
+  const message = error instanceof Error ? error.message : String(error)
+  return { status: 400, body: { ok: false, error: 'invalid', message } }
+}
+
 /**
- * The config editor routes: GET the masked view, POST new values to write.
- * A successful write invalidates the usage cache so the next poll re-queries
- * with the fresh cookie/workspace immediately (bypassing any cooldown).
+ * The config editor routes: GET the masked key view, POST a manual key
+ * override to validate and write. Clearing a key is `{ apiKey: null }` or an
+ * empty string. A successful write invalidates the usage cache so the next
+ * poll re-queries with the fresh key immediately (bypassing any cooldown).
  */
 function makeConfigRoutes(service: OcgoUsageService): WebRoute[] {
-  const read = (): unknown => maskedConfigView()
+  const read = (): Promise<unknown> => service.maskedConfig()
   const write = async (req: IncomingMessage): Promise<unknown> => {
-    const body = (await readJsonBody(req)) as { cookie?: unknown; workspaceID?: unknown }
-    // Distinguish "field absent" (keep current) from "field null/empty"
-    // (clear it): only keys PRESENT in the body are touched.
-    const partial: { cookie?: string | null; workspaceID?: string | null } = {}
-    if ('cookie' in body) {
-      partial.cookie = typeof body.cookie === 'string' ? body.cookie : null
+    const body = (await readJsonBody(req)) as { apiKey?: unknown }
+    if ('apiKey' in body) {
+      const raw = body.apiKey
+      if (raw === null || raw === undefined || raw === '') {
+        writeConfigFile({ apiKey: null })
+      } else if (typeof raw !== 'string') {
+        throw new UsageError('apiKey must be a string or null', 'invalid')
+      } else {
+        const key = raw.trim()
+        if (key.length === 0) {
+          writeConfigFile({ apiKey: null })
+        } else {
+          // Validate before persisting: a typo must not silently replace the
+          // working key in the config file.
+          await service.validateApiKey(key)
+          writeConfigFile({ apiKey: key })
+        }
+      }
+      service.invalidateCache()
     }
-    if ('workspaceID' in body) {
-      partial.workspaceID = typeof body.workspaceID === 'string' ? body.workspaceID : null
-    }
-    const view = writeConfigFile(partial)
-    service.invalidateCache()
-    return view
+    return service.maskedConfig()
   }
   return [
     {
@@ -100,15 +128,32 @@ function makeConfigRoutes(service: OcgoUsageService): WebRoute[] {
       path: `${OCGO_API_PREFIX}/config`,
       handler: (req: IncomingMessage, res: ServerResponse): void => {
         if (req.method === 'GET') {
-          Promise.resolve(read()).then((value) => json(res, 200, value), (error) => {
-            json(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) })
-          })
+          Promise.resolve(read()).then(
+            (value) => json(res, 200, value),
+            (error) => {
+              json(res, 500, {
+                ok: false,
+                error: error instanceof Error ? error.message : String(error),
+              })
+            },
+          )
           return
         }
         if (req.method === 'POST') {
-          Promise.resolve(write(req)).then((value) => json(res, 200, value), (error) => {
-            json(res, 400, { ok: false, error: error instanceof Error ? error.message : String(error) })
-          })
+          // Requiring JSON forces a CORS preflight for cross-origin callers,
+          // so a random web page cannot POST a key with a "simple" request.
+          const contentType = req.headers['content-type'] ?? ''
+          if (!contentType.toLowerCase().startsWith('application/json')) {
+            json(res, 415, { ok: false, error: 'unsupported-media-type' })
+            return
+          }
+          Promise.resolve(write(req)).then(
+            (value) => json(res, 200, value),
+            (error) => {
+              const { status, body } = writeError(error)
+              json(res, status, body)
+            },
+          )
           return
         }
         json(res, 405, { ok: false, error: 'method-not-allowed' })

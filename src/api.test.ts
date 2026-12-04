@@ -1,166 +1,152 @@
 /**
- * Unit tests for the SSR usage page parser.
- * @module dsh-ocgo-usage/api.test
+ * Unit tests for the API-key usage fetch and payload normalization.
+ * @module @koco-co/dsh-ocgo-usage/api.test
  */
 
-import { describe, expect, it } from 'vitest'
-import { fromSSRHTML, parseDurationToSec } from './api.ts'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fetchViaApiKey, fromUsagePayload, USAGE_PATH } from './api.ts'
+import type { OcgoConfig } from './types.ts'
 
-/** A full opencode.ai SSR usage page with all three windows. */
-const FULL_PAGE = `
-<!doctype html>
-<html><head><title>OpenCode</title></head><body>
-<div data-slot="usage-header">OpenCode Go</div>
-<div data-slot="usage-item">
-  <div data-slot="usage-header"><span data-slot="usage-label">Rolling Usage</span></div>
-  <span data-slot="usage-value"><!--$-->23<!--/-->%</span>
-  <span data-slot="reset-time"><!--$-->Resets in<!--/-->2 hours 29 minutes<!--/--></span>
-</div>
-<div data-slot="usage-item">
-  <span data-slot="usage-label">Weekly Usage</span>
-  <span data-slot="usage-value"><!--$-->80<!--/-->%</span>
-  <span data-slot="reset-time"><!--$-->Resets in<!--/-->4 days 6 hours<!--/--></span>
-</div>
-<div data-slot="usage-item">
-  <span data-slot="usage-label">Monthly Usage</span>
-  <span data-slot="usage-value"><!--$-->100<!--/-->%</span>
-  <span data-slot="reset-time"><!--$-->Resets in<!--/-->12 days 4 hours<!--/--></span>
-</div>
-</body></html>
-`
+/** Minimal config for the HTTP tests. */
+const CFG: OcgoConfig = {
+  baseUrl: 'https://opencode.ai',
+  cacheTTL: 300,
+  timeoutMs: 1000,
+}
 
-describe('fromSSRHTML', () => {
-  it('parses all three windows with percent and reset seconds', () => {
-    const parsed = fromSSRHTML(FULL_PAGE)
-    expect(parsed.rolling).toEqual({
-      kind: 'rolling',
-      percent: 23,
-      resetInSec: 2 * 3600 + 29 * 60,
-      status: 'ok',
-    })
+/** Fixed "now" for deterministic reset countdowns. */
+const NOW = Date.parse('2026-12-04T00:00:00.000Z')
+
+/** Full usage payload as documented by the endpoint. */
+const PAYLOAD = {
+  usage: {
+    rolling: { status: 'ok', percent: 7, resetsAt: '2026-12-04T01:00:00.000Z' },
+    weekly: { status: 'ok', percent: 2, resetsAt: '2026-12-07T00:00:00.000Z' },
+    monthly: { status: 'ok', percent: 1, resetsAt: '2027-01-04T00:00:00.000Z' },
+  },
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('fromUsagePayload', () => {
+  it('maps all three windows, floors percent, and derives reset seconds', () => {
+    const parsed = fromUsagePayload(PAYLOAD, NOW)
+    expect(parsed.rolling).toEqual({ kind: 'rolling', percent: 7, resetInSec: 3600, status: 'ok' })
     expect(parsed.weekly).toEqual({
       kind: 'weekly',
-      percent: 80,
-      resetInSec: 4 * 86400 + 6 * 3600,
+      percent: 2,
+      resetInSec: 3 * 86400,
       status: 'ok',
     })
     expect(parsed.monthly).toEqual({
       kind: 'monthly',
-      percent: 100,
-      resetInSec: 12 * 86400 + 4 * 3600,
-      status: 'rate-limited',
+      percent: 1,
+      resetInSec: 31 * 86400,
+      status: 'ok',
     })
   })
 
-  it('omits missing windows (new account / trial outside window)', () => {
-    const page = `
-      <div data-slot="usage-item">
-        <span data-slot="usage-label">Weekly Usage</span>
-        <span data-slot="usage-value"><!--$-->10<!--/-->%</span>
-        <span data-slot="reset-time"><!--$-->Resets in<!--/-->1 day<!--/--></span>
-      </div>`
-    const parsed = fromSSRHTML(page)
-    expect(parsed.rolling).toBeUndefined()
-    expect(parsed.weekly).toEqual({
-      kind: 'weekly',
-      percent: 10,
-      resetInSec: 86400,
-      status: 'ok',
-    })
+  it('floors fractional percentages', () => {
+    const parsed = fromUsagePayload(
+      {
+        usage: { rolling: { percent: 7.9, resetsAt: '2026-12-04T00:00:30.000Z' } },
+      },
+      NOW,
+    )
+    expect(parsed.rolling?.percent).toBe(7)
+    expect(parsed.rolling?.resetInSec).toBe(30)
+  })
+
+  it('marks a window at 100% as rate-limited and clamps out-of-range values', () => {
+    const parsed = fromUsagePayload(
+      {
+        usage: {
+          rolling: { percent: 150 },
+          weekly: { percent: -5 },
+        },
+      },
+      NOW,
+    )
+    expect(parsed.rolling).toMatchObject({ percent: 100, status: 'rate-limited', resetInSec: 0 })
+    expect(parsed.weekly).toMatchObject({ percent: 0, status: 'ok' })
     expect(parsed.monthly).toBeUndefined()
   })
 
-  it('returns an empty result for a login-redirect page', () => {
-    const parsed = fromSSRHTML('<html><body>Sign in to continue</body></html>')
+  it('returns 0 reset seconds for a missing or unparseable resetsAt', () => {
+    const parsed = fromUsagePayload(
+      { usage: { weekly: { percent: 3, resetsAt: 'not-a-date' } } },
+      NOW,
+    )
+    expect(parsed.weekly?.resetInSec).toBe(0)
+  })
+
+  it('omits windows that are absent or unreadable', () => {
+    const parsed = fromUsagePayload(
+      {
+        usage: { rolling: null, weekly: { percent: 'x' }, monthly: { percent: 4 } },
+      },
+      NOW,
+    )
     expect(parsed.rolling).toBeUndefined()
     expect(parsed.weekly).toBeUndefined()
-    expect(parsed.monthly).toBeUndefined()
+    expect(parsed.monthly?.percent).toBe(4)
   })
 
-  it('ignores unknown usage labels', () => {
-    const page = `
-      <div data-slot="usage-item">
-        <span data-slot="usage-label">Something Else</span>
-        <span data-slot="usage-value"><!--$-->50<!--/-->%</span>
-      </div>`
-    const parsed = fromSSRHTML(page)
-    expect(parsed.rolling).toBeUndefined()
-    expect(parsed.weekly).toBeUndefined()
-    expect(parsed.monthly).toBeUndefined()
-  })
-
-  it('clamps percent into [0, 100]', () => {
-    const page = `
-      <div data-slot="usage-item">
-        <span data-slot="usage-label">Monthly Usage</span>
-        <span data-slot="usage-value"><!--$-->150<!--/-->%</span>
-      </div>`
-    const parsed = fromSSRHTML(page)
-    expect(parsed.monthly?.percent).toBe(100)
-  })
-
-  it('parses a zh-locale page (Chinese labels and reset phrases)', () => {
-    const zhPage = `
-      <div data-slot="usage-item">
-        <span data-slot="usage-label">滚动用量</span>
-        <span data-slot="usage-value"><!--$-->27<!--/-->%</span>
-        <span data-slot="reset-time"><!--$-->重置于<!--/-->3 小时 37 分钟<!--/--></span>
-      </div>
-      <div data-slot="usage-item">
-        <span data-slot="usage-label">每周用量</span>
-        <span data-slot="usage-value"><!--$-->15<!--/-->%</span>
-        <span data-slot="reset-time"><!--$-->重置于<!--/-->6 天 15 小时<!--/--></span>
-      </div>
-      <div data-slot="usage-item">
-        <span data-slot="usage-label">每月用量</span>
-        <span data-slot="usage-value"><!--$-->20<!--/-->%</span>
-        <span data-slot="reset-time"><!--$-->重置于<!--/-->15 天 17 小时<!--/--></span>
-      </div>`
-    const parsed = fromSSRHTML(zhPage)
-    expect(parsed.rolling).toEqual({
-      kind: 'rolling',
-      percent: 27,
-      resetInSec: 3 * 3600 + 37 * 60,
-      status: 'ok',
-    })
-    expect(parsed.weekly).toEqual({
-      kind: 'weekly',
-      percent: 15,
-      resetInSec: 6 * 86400 + 15 * 3600,
-      status: 'ok',
-    })
-    expect(parsed.monthly).toEqual({
-      kind: 'monthly',
-      percent: 20,
-      resetInSec: 15 * 86400 + 17 * 3600,
-      status: 'ok',
-    })
+  it('rejects a payload without a usage object or without any window', () => {
+    expect(() => fromUsagePayload({}, NOW)).toThrowError(/missing `usage`/)
+    expect(() => fromUsagePayload({ usage: {} }, NOW)).toThrowError(/no readable windows/)
   })
 })
 
-describe('parseDurationToSec', () => {
-  it.each([
-    ['2 hours 29 minutes', 2 * 3600 + 29 * 60],
-    ['45 minutes', 45 * 60],
-    ['5 days', 5 * 86400],
-    ['30 seconds', 30],
-    ['1 week', 604800],
-    ['1 month', 2592000],
-    ['1 year', 31536000],
-    ['2 小时 29 分钟', 2 * 3600 + 29 * 60],
-    ['45 分钟', 45 * 60],
-    ['5 天', 5 * 86400],
-    ['30 秒', 30],
-    ['1 周', 604800],
-    ['1 个月', 2592000],
-    ['1 年', 31536000],
-    ['', 0],
-    ['garbage text', 0],
-  ])('parses %j → %i', (phrase, expected) => {
-    expect(parseDurationToSec(phrase)).toBe(expected)
+describe('fetchViaApiKey', () => {
+  it('GETs the usage path with a Bearer key and parses the response', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(PAYLOAD), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const parsed = await fetchViaApiKey('oc_sk_test', CFG, NOW)
+    expect(parsed.rolling?.percent).toBe(7)
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe(`https://opencode.ai${USAGE_PATH}`)
+    expect(init.method).toBe('GET')
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer oc_sk_test')
   })
 
-  it('handles embedded SolidStart comment markers', () => {
-    expect(parseDurationToSec('2<!--/--> hours 29<!--/--> minutes')).toBe(2 * 3600 + 29 * 60)
+  it('maps 401/403 to unauthorized without leaking the key', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('no', { status: 401 })),
+    )
+    const error = await fetchViaApiKey('oc_sk_secret_value', CFG, NOW).catch((e: unknown) => e)
+    expect(error).toMatchObject({ code: 'unauthorized' })
+    expect((error as Error).message).not.toContain('oc_sk_secret_value')
+  })
+
+  it('maps 429 to ratelimited and other statuses to http<code>', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('no', { status: 429 })),
+    )
+    await expect(fetchViaApiKey('k', CFG, NOW)).rejects.toMatchObject({ code: 'ratelimited' })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('no', { status: 503 })),
+    )
+    await expect(fetchViaApiKey('k', CFG, NOW)).rejects.toMatchObject({ code: 'http503' })
+  })
+
+  it('rejects invalid JSON from a 200 response', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('<html>', { status: 200 })),
+    )
+    await expect(fetchViaApiKey('k', CFG, NOW)).rejects.toMatchObject({ code: 'invalid' })
+  })
+
+  it('fails fast with noconfig when no key is resolved', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(fetchViaApiKey('', CFG, NOW)).rejects.toMatchObject({ code: 'noconfig' })
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })
