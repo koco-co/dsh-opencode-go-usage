@@ -17,6 +17,10 @@ severity, so a window running out is visible before requests get rate-limited.
 OpenCode Go: 5h 7% · wk 2% · mo 1% · upd 20:15
 ```
 
+## Screenshot
+
+![The OpenCode Go chip in the composer tool row, with the usage popup open above it](docs/screenshot.png)
+
 ## Features
 
 - **Three windows** — rolling 5-hour, weekly, and monthly percent with reset countdowns.

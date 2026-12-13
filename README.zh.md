@@ -16,6 +16,10 @@
 OpenCode Go: 5h 7% · wk 2% · mo 1% · upd 20:15
 ```
 
+## 截图
+
+![输入框工具行中的 OpenCode Go chip，以及上方展开的用量弹层](docs/screenshot.png)
+
 ## 特性
 
 - **三个窗口** —— 5 小时滚动 / 每周 / 每月的百分比与重置倒计时。
