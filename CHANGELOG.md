@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-29
+
+### Changed
+
+- Upgraded for DeepSeek Harness `0.4.0-rc.1`: client slot types and locale
+  augmentation now target `@deepseek-ai/dsh-client-ui-slots/client`, and
+  peer/build dependencies are aligned with DSH `0.4.0-rc.1`, Cordis `4.3`, and
+  React `19.3`.
+- `engines.dsh` is now `^0.4.0-rc.1`, and source builds require Node.js
+  `^24.22.3 || >=26.13.1`. Users on DSH `0.2.x` should stay on `1.0.1`
+  (`0.3.x` has no supported release).
+
 ## [1.0.1] - 2026-12-04
 
 ### Fixed
@@ -88,6 +100,7 @@ layout and prepared for npm publication and dsh-market listing.
   monthly windows with reset countdowns).
 
 [1.0.1]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.0.0...v1.0.1
+[1.1.0]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.0.1...v1.1.0
 [1.0.0]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v0.2.3...v1.0.0
 [0.2.3]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v0.2.1...v0.2.2

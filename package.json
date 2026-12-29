@@ -1,12 +1,12 @@
 {
   "name": "@koco-co/dsh-ocgo-usage",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "OpenCode Go subscription usage in the DeepSeek Harness composer: rolling 5-hour, weekly and monthly windows with reset countdowns.",
   "type": "module",
   "packageManager": "pnpm@11.7.0",
   "engines": {
-    "node": ">=24.9.0",
-    "dsh": ">=0.2.2-rc.5 <0.3.0"
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": "^0.4.0-rc.1"
   },
   "author": "koco-co (https://github.com/koco-co)",
   "license": "MIT",
@@ -85,27 +85,27 @@
     }
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.1.0",
-    "@deepseek-ai/dsh-host-webserver": "^0.2.2-rc.5"
+    "@deepseek-ai/cordis": "~4.3.0",
+    "@deepseek-ai/dsh-host-webserver": "^0.4.0-rc.1"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "^4.1.0",
-    "@deepseek-ai/dsh-api-session-controller": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-client-locale": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-client-ui-conversation": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-client-ui-model-selection": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-client-ui-renderer": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-client-ui-session": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-client-ui-slots": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-credentials": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-host-webserver": "0.2.2-rc.5",
+    "@deepseek-ai/cordis": "~4.3.0",
+    "@deepseek-ai/dsh-api-session-controller": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-client-locale": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-conversation": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-model-selection": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-renderer": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-session": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-slots": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-credentials": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-host-webserver": "0.4.0-rc.1",
     "@types/node": "^24.0.0",
-    "@types/react": "~18.3.1",
+    "@types/react": "~19.3.0",
     "@vitest/coverage-v8": "^4.1.8",
     "lightningcss": "^1.32.0",
     "oxlint": "^1.16.0",
     "prettier": "^3.4.0",
-    "react": "^18.2.0",
+    "react": "^19.3.1",
     "tsdown": "^0.22.2",
     "typescript": "^6.0.3",
     "vitest": "^4.1.8"

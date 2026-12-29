@@ -6,7 +6,7 @@ bundle, so it follows the dsh plugin conventions (`dsh.bundle` manifest, `cordis
 
 ## Development setup
 
-Requirements: Node.js `>=24.9.0` and pnpm `11.7.0` (the exact version is pinned through the
+Requirements: Node.js `^24.22.3 || >=26.13.1` and pnpm `11.7.0` (the exact version is pinned through the
 `packageManager` field; `corepack enable` will select it).
 
 ```sh
@@ -55,7 +55,7 @@ desktop profile is managed by the app; install through the in-app plugin manager
   detected from the live `modelSelection` projection.
 - Keep the bundle dependency-free on the client beyond the DSH seed modules (`react`,
   `react/jsx-runtime`, `@deepseek-ai/cordis`).
-- Keep compatibility with DSH `>=0.2.2-rc.5 <0.3.0`; the compatibility gate reads `engines.dsh`.
+- Keep compatibility with DSH `^0.4.0-rc.1`; the compatibility gate reads `engines.dsh`.
 
 ## Releases
 

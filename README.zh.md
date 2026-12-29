@@ -42,7 +42,7 @@ OpenCode Go: 5h 7% · wk 2% · mo 1% · upd 20:15
 
 ## 环境要求
 
-- DeepSeek Harness `0.2.2-rc.5` 或更新（`<0.3.0`），使用 web profile。
+- DeepSeek Harness `^0.4.0-rc.1`，使用 web profile（请使用 `1.1.0` 或更新版本；`1.0.1` 仅支持 DSH `0.2.x`）。
 - 已在 DSH 中配置 `opencode-go` 模型提供商与 API Key（设置 → 模型 → `opencode-go`）。
 - 通过 CLI 安装时需要 `PATH` 上有 pnpm（`dsh plugin` 会转发给 pnpm）。
 
@@ -169,8 +169,8 @@ DSH `packages/client/tsdown.client.ts` 的副本，用于产出 web shell 所需
 
 ## 兼容性
 
-- DeepSeek Harness `>=0.2.2-rc.5 <0.3.0`。
-- 从源码构建需要 Node.js `>=24.9.0`。
+- DeepSeek Harness `^0.4.0-rc.1`。
+- 从源码构建需要 Node.js `^24.22.3 || >=26.13.1`。
 
 ## License
 

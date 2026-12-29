@@ -22,7 +22,7 @@ import { type OcgoKey } from './locales.ts';
 export { OCGO_PROVIDER } from '../provider.ts';
 export { OcgoDockEntry, formatDuration } from './OcgoDockEntry.tsx';
 export type { OcgoDockEntryProps } from './OcgoDockEntry.tsx';
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     interface LocaleNamespaceMap {
         /** @koco-co/dsh-ocgo-usage chip copy. */
         ocgo: OcgoKey;

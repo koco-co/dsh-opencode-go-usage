@@ -32,7 +32,7 @@ import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 // Type-only: pulls the SessionStandardProps merge (sessionId: SessionId).
 import type { ModelDirectory } from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import { OcgoDockEntry } from './OcgoDockEntry.tsx'
 import { en, zh, type OcgoKey } from './locales.ts'
 
@@ -41,7 +41,7 @@ export { OCGO_PROVIDER } from '../provider.ts'
 export { OcgoDockEntry, formatDuration } from './OcgoDockEntry.tsx'
 export type { OcgoDockEntryProps } from './OcgoDockEntry.tsx'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** @koco-co/dsh-ocgo-usage chip copy. */
     ocgo: OcgoKey

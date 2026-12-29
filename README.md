@@ -48,7 +48,7 @@ OpenCode Go: 5h 7% · wk 2% · mo 1% · upd 20:15
 
 ## Requirements
 
-- DeepSeek Harness `0.2.2-rc.5` or newer (`<0.3.0`), web profile.
+- DeepSeek Harness `^0.4.0-rc.1`, web profile (use `1.1.0` or newer; `1.0.1` is for DSH `0.2.x`).
 - The `opencode-go` model provider configured in DSH with an API key (Settings → Models →
   `opencode-go`).
 - pnpm available on `PATH` when installing from the CLI (`dsh plugin` forwards to pnpm).
@@ -189,8 +189,8 @@ of the official DSH `packages/client/tsdown.client.ts`; it emits the
 
 ## Compatibility
 
-- DeepSeek Harness `>=0.2.2-rc.5 <0.3.0`.
-- Node.js `>=24.9.0` for building from source.
+- DeepSeek Harness `^0.4.0-rc.1`.
+- Node.js `^24.22.3 || >=26.13.1` for building from source.
 
 ## License
 

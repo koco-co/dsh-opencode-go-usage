@@ -11,7 +11,7 @@
  * replaced in place.
  * @module @koco-co/dsh-ocgo-usage/client/OcgoDockEntry
  */
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots';
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client';
 import type { UsageWindowKind } from '../types.ts';
 import { NS } from './locales.ts';
 /** Composed props of the dock entry (runtime + locale + injected session/provider face). */
