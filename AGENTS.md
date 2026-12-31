@@ -10,7 +10,7 @@ workflow live in [CONTRIBUTING.md](CONTRIBUTING.md); credential handling is docu
   cache, HTTP routes, provider checks and DSH registration.
 - `src/client/` is the browser half: the DSH client entry, composer dock chip, usage panel, colour
   ramp, styles and localized strings. Client code must not import host-only modules.
-- `src/shared/` and `scripts/` hold the build preset, shared bundle metadata and packaging checks.
+- `shared/` and `scripts/` hold the build preset, shared bundle metadata and packaging checks.
 - `lib/` is the tracked, generated plugin bundle. Rebuild it with `pnpm build`; never edit it by hand.
 
 ## Commands
