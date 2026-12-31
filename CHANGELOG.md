@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-31
+
 ### Changed
 
 - Usage colours now reuse the dsh-claude-style context-occupancy ramp: green →
@@ -19,6 +21,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - CI now enforces `pnpm format:check` and pins GitHub Actions to immutable
   commit SHAs; Dependabot tracks npm and Action updates with cooldown periods.
 - `vitest` and `@vitest/coverage-v8` are pinned to the same version.
+- The release workflow now creates a GitHub Release for each version tag after
+  npm publication (or idempotently skips it when the package version was already
+  published).
 
 ### Added
 
@@ -171,7 +176,8 @@ layout and prepared for npm publication and dsh-market listing.
 - Initial public version: OpenCode Go usage in the DeepSeek Harness composer (rolling, weekly, and
   monthly windows with reset countdowns).
 
-[Unreleased]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.0.0...v1.0.1
