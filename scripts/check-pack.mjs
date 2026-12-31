@@ -3,6 +3,20 @@
 // needs is missing, or when development-only files leak into the package.
 
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+
+const README_FILES = ['README.md', 'README.zh.md']
+
+const readmeAssets = [
+  ...new Set(
+    README_FILES.flatMap((readme) => {
+      const markdown = readFileSync(readme, 'utf8')
+      return [...markdown.matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/g)]
+        .map((match) => match[1].replace(/^\.\//, ''))
+        .filter((target) => !/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(target))
+    }),
+  ),
+]
 
 const REQUIRED = [
   'package.json',
@@ -60,7 +74,7 @@ if (!pack || !Array.isArray(pack.files)) {
 
 const files = new Set(pack.files.map((file) => file.path))
 
-const missing = REQUIRED.filter((path) => !files.has(path))
+const missing = [...REQUIRED, ...readmeAssets].filter((path) => !files.has(path))
 const leaked = pack.files
   .map((file) => file.path)
   .filter((path) => FORBIDDEN.some((re) => re.test(path)))

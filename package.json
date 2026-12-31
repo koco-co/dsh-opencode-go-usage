@@ -52,6 +52,7 @@
     "cordis.patch.yml",
     "locale",
     "icon.svg",
+    "docs/*.png",
     "CHANGELOG.md",
     "THIRD_PARTY_NOTICES.md"
   ],

@@ -7,6 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Published tarballs now include the README screenshot assets referenced by both READMEs, so
+  npm-installed users can see both quota-mode images on the DSH plugin Overview. The packaging
+  check now verifies that every local image referenced by a README is present in the tarball.
+
 ## [1.4.0] - 2026-12-31
 
 ### Added
