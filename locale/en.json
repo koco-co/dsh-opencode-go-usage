@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "OpenCode Go usage",
-    "description": "Shows the OpenCode Go subscription usage for the current session in the composer tool row, next to the model selector: rolling 5-hour, weekly, and monthly percent with reset countdowns, colour-coded on a shared usage ramp. It reads the API key DSH stores for the opencode-go provider, so no extra configuration is needed; the chip is hidden unless the current model uses that provider."
+    "description": "Shows the OpenCode Go subscription usage for the current session in the composer tool row, next to the model selector: rolling 5-hour, weekly, and monthly percent with reset countdowns, colour-coded on a shared usage ramp, with a switch between used and remaining quota. It reads the API key DSH stores for the opencode-go provider, so no extra configuration is needed; the chip is hidden unless the current model uses that provider."
   }
 }

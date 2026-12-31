@@ -17,9 +17,15 @@ the same ramp as the context-usage ring, so a window running out is visible befo
 GO 5h 7% · wk 2% · mo 1% ⌄
 ```
 
-## Screenshot
+## Screenshots
 
-![The OpenCode Go usage chip in the composer, with the detached usage panel open above it](docs/screenshot.png)
+Used quota (default):
+
+![The OpenCode Go usage panel showing used quota, with the composer chip beneath it](docs/screenshot.png)
+
+Remaining quota:
+
+![The OpenCode Go usage panel showing remaining quota, with the composer chip beneath it](docs/screenshot-remaining.png)
 
 ## Features
 
@@ -32,6 +38,9 @@ GO 5h 7% · wk 2% · mo 1% ⌄
   the window's ramp colour. There is no settings button, input, or key editor.
 - **Theme-aware** — the chip, panel and GO mark use DSH semantic tokens and follow light and dark
   themes automatically.
+- **Used or remaining** — a footer icon button switches the chip numbers, panel percentages and
+  bar length between used quota (default) and remaining quota. Colours always follow the used
+  percentage. The choice is remembered per browser.
 - **Footer status** — a refresh icon button re-queries immediately, and `Updated HH:MM` (the last
   successful update time) sits beside it.
 - **Shared usage ramp** — colours reuse the dsh-claude-style context-occupancy ramp: green below
@@ -105,6 +114,9 @@ tool row next to the model selector.
 - Click the chip to open the detached usage panel. Each row shows the full window name, percentage,
   remaining time until reset, and a used-percentage bar. Click the chip again, click outside, or
   press Esc to close it.
+- Click the icon button at the left of the footer to switch between used quota (default) and
+  remaining quota. The chip numbers, panel percentages and bar lengths change together; colours
+  stay tied to the used percentage, and the choice is saved in this browser.
 - Use the refresh button in the footer to fetch immediately. `Updated HH:MM` is the time of the last
   successful fetch. If that refresh fails, the previous usage stays visible and `Refresh failed` appears
   briefly.
