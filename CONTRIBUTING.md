@@ -22,6 +22,7 @@ Useful scripts:
 | `pnpm typecheck`     | TypeScript project build without emit       |
 | `pnpm lint`          | oxlint over `src/`                          |
 | `pnpm format`        | Prettier over the repository                |
+| `pnpm format:check`  | Check formatting without rewriting files    |
 | `pnpm test`          | Vitest unit and HTTP-route tests            |
 | `pnpm test:coverage` | Vitest with V8 coverage                     |
 | `pnpm build`         | Production build into `lib/`                |
@@ -50,17 +51,21 @@ desktop profile is managed by the app; install through the in-app plugin manager
 ## Design constraints
 
 - The API key must never be sent to the browser. Fetching and normalization happen on the host; the
-  page only sees masked tails.
+  page only receives usage windows and never any key material. The key is resolved per query from
+  DSH's credential store, and the plugin never writes credentials.
 - The chip is only rendered while the session's current model uses the `opencode-go` provider,
-  detected from the live `modelSelection` projection.
+  detected from the composer's live model directory (`ctx.modelDirectories`), with the
+  `modelSelection` projection as a fallback when no directory is available.
 - Keep the bundle dependency-free on the client beyond the DSH seed modules (`react`,
   `react/jsx-runtime`, `@deepseek-ai/cordis`).
-- Keep compatibility with DSH `^0.4.0-rc.1`; the compatibility gate reads `engines.dsh`.
+- Keep compatibility with DSH `^0.4.0-rc.2`; the compatibility gate reads `engines.dsh`.
 
 ## Releases
 
-Maintainers: bump `package.json` and `CHANGELOG.md`, commit, then tag `vX.Y.Z` and push the tag. The
-release workflow publishes to npm with provenance, provided the `NPM_TOKEN` repository secret is set.
+Maintainers: bump `package.json` and `CHANGELOG.md`, commit, then create an annotated tag
+(`git tag -a vX.Y.Z -m "vX.Y.Z"`) and push it. Do not move or recreate a published tag. Pushing a
+`v*` tag runs the release workflow, which publishes to npm with provenance when the `NPM_TOKEN`
+repository secret is set.
 
 ## License
 

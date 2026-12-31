@@ -17,14 +17,16 @@ reproduce. You can expect an initial response within a few days; coordinated dis
 
 ## What the plugin does with credentials
 
-- The OpenCode Go API key is resolved on the host from DSH's `credentials` service
-  (`OPENCODE_GO_API_KEY`) or, if a user saves one, from `$DSH_HOME/ocgo-usage.json`
-  (mode `0600`).
+- The OpenCode Go API key is resolved on the host for each query through DSH's `credentials`
+  service (`OPENCODE_GO_API_KEY`), the same key configured for the `opencode-go` provider. The
+  plugin never asks for, stores, or writes an API key. A legacy `apiKey` value in
+  `$DSH_HOME/ocgo-usage.json` is ignored; that file may hold non-secret tuning values only.
 - The key is never sent to the browser, never logged, and never included in error messages. The page
-  only receives masked tails (`••••` plus the last four characters).
-- Saving a manual key requires a successful usage request first, so invalid keys are not persisted.
+  only receives normalized usage windows and browser-safe error details.
+- The plugin exposes no endpoint for saving configuration or credentials; the legacy
+  `/api/ocgo-usage/config` write endpoint was removed in v1.2.0.
 - Usage requests are sent only to `https://opencode.ai` (or an explicitly configured
-  `OPENCODE_GO_BASE_URL`).
+  `OPENCODE_GO_BASE_URL` / non-secret `baseUrl`), with the key in the `Authorization` header.
 
 If you find a path that exposes the key or writes it insecurely, treat it as a vulnerability and
 report it as described above.

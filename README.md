@@ -32,14 +32,14 @@ GO 5h 7% · wk 2% · mo 1% ⌄
   the window's ramp colour. There is no settings button, input, or key editor.
 - **Theme-aware** — the chip, panel and GO mark use DSH semantic tokens and follow light and dark
   themes automatically.
-- **Footer status** — a refresh icon button re-queries immediately, and `更新于 HH:MM` (the last
+- **Footer status** — a refresh icon button re-queries immediately, and `Updated HH:MM` (the last
   successful update time) sits beside it.
 - **Shared usage ramp** — colours reuse the dsh-claude-style context-occupancy ramp: green below
   40 %, blending to orange by 62 % and to red by 80 % (OKLCH interpolation), with separate muted
   light/dark stop sets and contrast-safe text. The same ramp applies to every window; a
   rate-limited window is always red.
 - **Data freshness** — successful refreshes keep the last snapshot on screen; a failed refresh
-  shows `刷新失败` briefly while the previous percentages remain visible.
+  shows `Refresh failed` briefly while the previous percentages remain visible.
 - **Light polling** — the chip polls every 10 s while visible (and immediately when the tab becomes
   visible again); the host caches the provider result for 300 s (configurable) and backs off for
   60 s after a failure, so opencode.ai is not hammered.
@@ -49,9 +49,9 @@ GO 5h 7% · wk 2% · mo 1% ⌄
 - **Uses DSH's key only** — resolves the `OPENCODE_GO_API_KEY` credential DSH stores for the
   `opencode-go` provider. The plugin has no manual key override, does not write credentials, and
   does not need a cookie or workspace id.
-- **Clear key states** — if the key is missing or rejected, the chip becomes `API Key 未设置`;
+- **Clear key states** — if the key is missing or rejected, the chip becomes `API key not set`;
   clicking it opens **Settings → Models**, where the opencode-go credential is configured. A
-  transient failure without data shows `查询失败` and retries on click.
+  transient failure without data shows `Query failed` and retries on click.
 
 ## Requirements
 
@@ -105,10 +105,10 @@ tool row next to the model selector.
 - Click the chip to open the detached usage panel. Each row shows the full window name, percentage,
   remaining time until reset, and a used-percentage bar. Click the chip again, click outside, or
   press Esc to close it.
-- Use the refresh button in the footer to fetch immediately. `更新于 HH:MM` is the time of the last
-  successful fetch. If that refresh fails, the previous usage stays visible and `刷新失败` appears
+- Use the refresh button in the footer to fetch immediately. `Updated HH:MM` is the time of the last
+  successful fetch. If that refresh fails, the previous usage stays visible and `Refresh failed` appears
   briefly.
-- If the key is missing or rejected, the chip shows `API Key 未设置`; click it to open **Settings →
+- If the key is missing or rejected, the chip shows `API key not set`; click it to open **Settings →
   Models**.
 - Turn the plugin off by setting `enabled: false` on its config row in the profile's
   `cordis.patch.yml` (advanced).
@@ -154,7 +154,7 @@ They can also be overridden with environment variables:
   `{ percent, resetInSec, status }`, and caches the result. It serves the browser through the
   same-origin JSON endpoints `/api/ocgo-usage` and `/api/ocgo-usage/refresh`.
 - **Browser half** (`src/client/`) registers the chip in the `conversation.input.right` slot, polls
-  the host endpoints every 10 s, colours the three windows by severity, and decides visibility from
+  the host endpoints every 10 s, colours usage along the shared ramp, and decides visibility from
   the subscribed composer model directory (catalog-default aware). The usage panel is rendered in
   a document portal so the composer's overflow cannot clip it, and is positioned against the chip's
   live viewport rect.
@@ -175,7 +175,9 @@ pnpm install
 pnpm typecheck   # tsc -b --pretty false
 pnpm lint        # oxlint src
 pnpm format      # prettier --write .
+pnpm format:check
 pnpm test        # vitest run
+pnpm test:coverage
 pnpm build       # tsc -b && tsdown → lib/
 pnpm check       # typecheck + lint + test + build
 pnpm pack:check  # inspect the packed tarball file list

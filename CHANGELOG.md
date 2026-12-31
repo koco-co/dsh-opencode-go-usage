@@ -17,6 +17,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Usage panel now follows the native model menu: fit-content width (240–420 px),
   regular-weight text through label tokens, and a 34 px footer row.
 
+### Added
+
+- Contributor Covenant Code of Conduct and a concise `AGENTS.md` guide for coding
+  agents.
+
+### Fixed
+
+- Version links now point at existing releases, and historical untagged entries no
+  longer expose broken compare links.
+
 ## [1.2.0] - 2026-12-31
 
 ### Changed
@@ -108,21 +118,21 @@ layout and prepared for npm publication and dsh-market listing.
 - Usage colours now use the muted green/amber/red palette on both light and dark tiles instead of
   the previous high-saturation colours.
 
-## [0.2.3] - 2026-12-04
+## 0.2.3 - 2026-12-04
 
 ### Changed
 
 - Muted per-window threshold colours: light `#46784e` / `#a3681f` / `#a63f3f`, with dark-mode
   variants `#86b58f` / `#d8a25f` / `#e08585`.
 
-## [0.2.2] - 2026-12-04
+## 0.2.2 - 2026-12-04
 
 ### Added
 
 - Per-window thresholds: the rolling 5-hour window warns at 50% and is critical at 80%, the weekly
   window at 65%/85%, and the monthly window at 80%/90%; rate-limited windows are always critical.
 
-## [0.2.1] - 2026-12-04
+## 0.2.1 - 2026-12-04
 
 ### Changed
 
@@ -133,7 +143,7 @@ layout and prepared for npm publication and dsh-market listing.
   an optional manual override in the **Set** panel that is validated before being saved.
 - Removed the cookie/workspace-id configuration path, environment variables, and UI.
 
-## [0.2.0] - 2026-12-04
+## 0.2.0 - 2026-12-04
 
 ### Changed
 
@@ -142,18 +152,15 @@ layout and prepared for npm publication and dsh-market listing.
   detection.
 - Declared `engines.dsh` and current peer ranges so the plugin passes the 0.2.x compatibility gate.
 
-## [0.1.1] - 2026-11-28
+## 0.1.1 - 2026-11-28
 
 ### Added
 
 - Initial public version: OpenCode Go usage in the DeepSeek Harness composer (rolling, weekly, and
   monthly windows with reset countdowns).
 
+[Unreleased]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.2.0...HEAD
 [1.2.0]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.1.0...v1.2.0
-[1.0.1]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.0.0...v1.0.1
 [1.1.0]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.0.1...v1.1.0
-[1.0.0]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v0.2.3...v1.0.0
-[0.2.3]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v0.2.2...v0.2.3
-[0.2.2]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v0.2.1...v0.2.2
-[0.2.1]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v0.2.0...v0.2.1
-[0.2.0]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v0.1.1...v0.2.0
+[1.0.1]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.0.0...v1.0.1
+[1.0.0]: https://github.com/koco-co/dsh-opencode-go-usage/releases/tag/v1.0.0

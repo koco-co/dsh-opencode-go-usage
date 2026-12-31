@@ -6,20 +6,20 @@ body:
     attributes:
       value: |
         Thanks for reporting a bug. Please do not include API keys, cookies, or workspace ids — the
-        plugin's error states and masked tails are enough to diagnose most problems.
+        plugin's error states and error codes are enough to diagnose most problems.
   - type: input
     id: plugin-version
     attributes:
       label: Plugin version
       description: Shown by `dsh plugin list` or at the top of the package page.
-      placeholder: 1.0.0
+      placeholder: 1.2.0
     validations:
       required: true
   - type: input
     id: dsh-version
     attributes:
       label: DeepSeek Harness version
-      placeholder: 0.2.2-rc.5
+      placeholder: 0.4.0-rc.2
     validations:
       required: true
   - type: dropdown

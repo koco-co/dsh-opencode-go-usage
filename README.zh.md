@@ -133,7 +133,7 @@ dsh plugin --profile web add link:$(pwd)
   `{ percent, resetsAt, status }` 归一化为 `{ percent, resetInSec, status }` 并缓存；通过同源
   JSON 端点 `/api/ocgo-usage`、`/api/ocgo-usage/refresh` 提供给浏览器。
 - **浏览器半**（`src/client/`）向 `conversation.input.right` slot 注册 chip，每 10 秒轮询 host
-  端点，按严重级别着色渲染三个窗口；可见性来自已订阅的输入框模型目录（包含目录默认值）。用量
+  端点，按统一用量色带着色渲染三个窗口；可见性来自已订阅的输入框模型目录（包含目录默认值）。用量
   弹层通过 document portal 渲染，避免被输入框的 overflow 裁剪，并根据 chip 的实时位置定位。
 
 浏览器永远看不到完整 Key；抓取与归一化全部在 host 侧完成。
@@ -152,7 +152,9 @@ pnpm install
 pnpm typecheck   # tsc -b --pretty false
 pnpm lint        # oxlint src
 pnpm format      # prettier --write .
+pnpm format:check
 pnpm test        # vitest run
+pnpm test:coverage
 pnpm build       # tsc -b && tsdown → lib/
 pnpm check       # typecheck + lint + test + build
 pnpm pack:check  # 检查打包后的文件清单
