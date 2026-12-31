@@ -10,8 +10,8 @@ A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh) bund
 next to the model selector.
 
 It is the web counterpart of [pi-ocgo-usage](https://github.com/v587d/pi-ocgo-usage): percent and
-reset countdown for the three usage windows (rolling 5-hour / weekly / monthly), colour-coded by
-severity, so a window running out is visible before requests get rate-limited.
+reset countdown for the three usage windows (rolling 5-hour / weekly / monthly), colour-coded on
+the same ramp as the context-usage ring, so a window running out is visible before requests get rate-limited.
 
 ```
 GO 5h 7% · wk 2% · mo 1% ⌄
@@ -25,18 +25,19 @@ GO 5h 7% · wk 2% · mo 1% ⌄
 
 - **Three windows at a glance** — rolling 5-hour, weekly, and monthly percentages are shown inline
   in the chip, each separated by `·`.
-- **Native-style usage panel** — click the chip to open a detached 280 px card above the composer.
-  It follows the native model menu: 12 px corners, translucent host surface, elevation shadow, and
+- **Native-style usage panel** — click the chip to open a detached card above the composer.
+  It follows the native model menu: fit-content width (240–420 px), 12 px corners, translucent host surface, elevation shadow, and
   an above-then-below flip when space is tight. Each row shows the full period name on the left and
   the percentage plus reset countdown on the right, with a 3 px used-percentage bar underneath in
-  the window's green / orange / red state colour. There is no settings button, input, or key editor.
+  the window's ramp colour. There is no settings button, input, or key editor.
 - **Theme-aware** — the chip, panel and GO mark use DSH semantic tokens and follow light and dark
   themes automatically.
 - **Footer status** — a refresh icon button re-queries immediately, and `更新于 HH:MM` (the last
   successful update time) sits beside it.
-- **Per-window thresholds** — each window turns amber and then red at its own warn/critical
-  percentage; a rate-limited window is always red. The rolling window warns earliest, the monthly
-  window latest.
+- **Shared usage ramp** — colours reuse the dsh-claude-style context-occupancy ramp: green below
+  40 %, blending to orange by 62 % and to red by 80 % (OKLCH interpolation), with separate muted
+  light/dark stop sets and contrast-safe text. The same ramp applies to every window; a
+  rate-limited window is always red.
 - **Data freshness** — successful refreshes keep the last snapshot on screen; a failed refresh
   shows `刷新失败` briefly while the previous percentages remain visible.
 - **Light polling** — the chip polls every 10 s while visible (and immediately when the tab becomes
