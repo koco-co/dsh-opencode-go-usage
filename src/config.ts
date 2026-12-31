@@ -1,20 +1,18 @@
 /**
- * Configuration loader for @koco-co/dsh-ocgo-usage
+ * Configuration loader for @koco-co/dsh-ocgo-usage.
  *
- * Priority for the API key: manual override in `$DSH_HOME/ocgo-usage.json` >
- * the DSH-stored `OPENCODE_GO_API_KEY` credential (resolved by the service,
- * not this module). Base URL / cache TTL / timeout accept env overrides:
- * `OPENCODE_GO_BASE_URL`, `OPENCODE_GO_CACHE_TTL`, `OPENCODE_GO_TIMEOUT_MS`.
- *
- * The API key is NEVER logged. The browser config editor reads only a masked
- * tail and writes the manual override back through {@link writeConfigFile}.
+ * The API key is resolved separately by the service from the credential DSH
+ * stores for the opencode-go provider (see `./credentials.ts`). This module
+ * only loads tuning options; base URL / cache TTL / timeout accept env
+ * overrides: `OPENCODE_GO_BASE_URL`, `OPENCODE_GO_CACHE_TTL`,
+ * `OPENCODE_GO_TIMEOUT_MS`, with `$DSH_HOME/ocgo-usage.json` as the fallback.
  * @module @koco-co/dsh-ocgo-usage/config
  */
 
-import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import type { MaskedSecret, OcgoConfig } from './types.ts'
+import type { OcgoConfig } from './types.ts'
 
 export const ENV_BASE_URL = 'OPENCODE_GO_BASE_URL'
 export const ENV_CACHE_TTL = 'OPENCODE_GO_CACHE_TTL'
@@ -39,7 +37,6 @@ export function configFilePath(): string {
 }
 
 interface FileConfig {
-  apiKey?: unknown
   baseUrl?: unknown
   cacheTTL?: unknown
   timeoutMs?: unknown
@@ -51,10 +48,6 @@ interface FileConfig {
  */
 export function loadConfig(): OcgoConfig {
   const fileConfig = readFileConfig()
-
-  // Manual API key override: config file only. The automatic key is resolved
-  // separately from DSH credentials by the service.
-  const apiKey = asString(fileConfig?.apiKey)?.trim()
 
   const baseUrl =
     pickString(process.env[ENV_BASE_URL], asString(fileConfig?.baseUrl)) || DEFAULT_BASE_URL
@@ -71,45 +64,10 @@ export function loadConfig(): OcgoConfig {
   )
 
   return {
-    ...(apiKey !== undefined ? { apiKey } : {}),
     baseUrl,
     cacheTTL,
     timeoutMs,
   }
-}
-
-/** Mask the last 4 characters of a secret for the browser (full value when ≤ 4 chars). */
-export function maskSecret(value: string | undefined): MaskedSecret {
-  if (value === undefined || value.length === 0) return { set: false, tail: '' }
-  return { set: true, tail: value.length <= 4 ? value : value.slice(-4) }
-}
-
-/**
- * Write the manual API key into the config file (preserving baseUrl/ttl
- * fields), chmod 600, and return the masked manual field. Pass `null` or an
- * empty string to clear the override. Legacy cookie/workspaceID keys are
- * dropped. Never throws: a failed write returns the current masked state.
- */
-export function writeConfigFile(partial: { apiKey?: string | null }): MaskedSecret {
-  const file = readFileConfig() ?? {}
-  const next: Record<string, unknown> = { ...file }
-  delete next.cookie
-  delete next.workspaceID
-  if (partial.apiKey !== undefined) {
-    const value = typeof partial.apiKey === 'string' ? partial.apiKey.trim() : ''
-    if (value.length > 0) next.apiKey = value
-    else delete next.apiKey
-  }
-  const path = configFilePath()
-  try {
-    writeFileSync(path, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 })
-    chmodSync(path, 0o600)
-  } catch {
-    // Fall back to the current effective value rather than throwing to the
-    // browser with a partial write.
-    return maskSecret(loadConfig().apiKey)
-  }
-  return maskSecret(asString(next.apiKey)?.trim())
 }
 
 function readFileConfig(): FileConfig | null {

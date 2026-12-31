@@ -234,16 +234,21 @@ function clientConfig(id: string, entry: string): UserConfig {
           )) {
             classMap[local] = exp.name
           }
-          // One <style data-plugin> per module file; idempotent under re-evaluation.
+          // One <style data-plugin> per module file. Re-evaluating a rebuilt bundle
+          // must refresh the existing tag: hashed class names can change (or gain
+          // new rules) while the document keeps the previous bundle's stylesheet.
           return [
             `const css = ${JSON.stringify(code.toString())};`,
             `const tagId = ${JSON.stringify(`${id}/${basename(fileId)}`)};`,
-            "if (typeof document !== 'undefined' && document.querySelector('style[data-plugin-css=' + JSON.stringify(tagId) + ']') === null) {",
-            "  const tag = document.createElement('style');",
-            `  tag.dataset.plugin = ${JSON.stringify(id)};`,
-            '  tag.dataset.pluginCss = tagId;',
-            '  tag.textContent = css;',
-            '  document.head.appendChild(tag);',
+            "if (typeof document !== 'undefined') {",
+            "  const existing = document.querySelector('style[data-plugin-css=' + JSON.stringify(tagId) + ']');",
+            "  const tag = existing ?? document.createElement('style');",
+            '  if (existing === null) {',
+            `    tag.dataset.plugin = ${JSON.stringify(id)};`,
+            '    tag.dataset.pluginCss = tagId;',
+            '    document.head.appendChild(tag);',
+            '  }',
+            '  if (tag.textContent !== css) tag.textContent = css;',
             '}',
             `export default ${JSON.stringify(classMap)};`,
           ].join('\n')

@@ -1,29 +1,74 @@
 /**
  * The composer tool-row entry: the OpenCode Go usage readout, mounted in the
  * composer tool row (`conversation.input.right`) next to the model selector.
- * The chip polls the host `/api/ocgo-usage` endpoint for the three usage
- * windows (rolling 5h / weekly / monthly); clicking reveals per-window reset
- * countdowns, a Set editor (API key override + automatic DSH key status) and a
- * manual refresh. The API key itself is resolved by the host from the
- * `OPENCODE_GO_API_KEY` credential DSH already stores for the opencode-go
- * provider, so no cookie or workspace id is needed. In the error state,
- * clicking the chip opens the Set editor directly so a stale key can be
- * replaced in place.
+ *
+ * The chip polls the host `/api/ocgo-usage` snapshot every 10 seconds while the
+ * session's provider is `opencode-go` and refreshes on demand through
+ * `/api/ocgo-usage/refresh`. Clicking the healthy chip opens a detached,
+ * native-style usage panel above it. The panel uses the host's translucent
+ * menu material, elevation and spacing tokens and is rendered into a document
+ * portal so the composer's overflow cannot clip it.
+ *
+ * Missing or rejected keys never open a panel: the chip turns into
+ * `API Key 未设置` and opens DSH Settings → Models instead. Temporary failures
+ * show `查询失败` (or keep existing usage and briefly show `刷新失败`).
  * @module @koco-co/dsh-ocgo-usage/client/OcgoDockEntry
  */
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactElement,
+} from 'react'
+import { createPortal } from 'react-dom'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { isOpenCodeGo } from '../provider.ts'
-import type { MaskedConfigView, OcgoUsageView, UsageWindow, UsageWindowKind } from '../types.ts'
-import { NS, type OcgoKey } from './locales.ts'
+import type { OcgoUsageView, UsageWindow, UsageWindowKind } from '../types.ts'
+import { type OcgoKey } from './locales.ts'
 import css from './ocgo.module.css'
 
 /** Poll interval for the host usage snapshot. */
 const POLL_MS = 10_000
 
-/** The masked-prefix shown before the last-4 tail of a secret. */
-const MASK = '••••'
+/** How long a failed refresh message stays visible while old data is kept. */
+const REFRESH_FAILED_MS = 3_000
+
+/** Geometry of the detached usage panel, matching the native model menu. */
+const PANEL_WIDTH = 280
+const PANEL_MAX_HEIGHT = 360
+const PANEL_GAP = 8
+const VIEWPORT_MARGIN = 12
+
+/** Short window labels shown inline in the chip. */
+const WINDOW_LABELS: Record<UsageWindowKind, string> = {
+  rolling: '5h',
+  weekly: 'wk',
+  monthly: 'mo',
+}
+
+/** Full window labels shown in the usage panel. */
+const WINDOW_TITLE_KEYS: Record<UsageWindowKind, OcgoKey> = {
+  rolling: 'ocgo.rolling',
+  weekly: 'ocgo.weekly',
+  monthly: 'ocgo.monthly',
+}
+
+/**
+ * Per-window warn/critical thresholds. The rolling 5h window recovers fastest,
+ * so it turns orange/red earliest; the monthly window recovers slowest and
+ * warns later. Below `warn` = green, `warn`–`critical` = orange, at/above
+ * `critical` (or rate-limited) = red.
+ */
+export const WINDOW_THRESHOLDS: Record<UsageWindowKind, { warn: number; critical: number }> = {
+  rolling: { warn: 50, critical: 80 },
+  weekly: { warn: 65, critical: 85 },
+  monthly: { warn: 80, critical: 90 },
+}
 
 /** Same-origin JSON fetch helper; surfaces the host's JSON error message. */
 async function ocgoFetch<T>(path: string, init?: RequestInit): Promise<T> {
@@ -46,49 +91,29 @@ async function ocgoFetch<T>(path: string, init?: RequestInit): Promise<T> {
 const ocgoApi = {
   view: () => ocgoFetch<OcgoUsageView>('/api/ocgo-usage'),
   refresh: () => ocgoFetch<OcgoUsageView>('/api/ocgo-usage/refresh'),
-  config: () => ocgoFetch<MaskedConfigView>('/api/ocgo-usage/config'),
-  writeConfig: (partial: { apiKey?: string | null }) =>
-    ocgoFetch<MaskedConfigView>('/api/ocgo-usage/config', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(partial),
-    }),
 }
 
 /** Composed props of the dock entry (runtime + locale + injected session/provider face). */
 export type OcgoDockEntryProps = PropsRuntime<'conversation.input.right'> &
-  PropsLocale<typeof NS> & {
+  PropsLocale<'ocgo'> & {
     dockSessionId?: string | undefined
     /** Live provider read from the composer model directory (synchronous). */
     provider?: () => string | undefined
     /** Subscribe to provider changes (model switches, catalog updates). */
     subscribeProvider?: (listener: () => void) => () => void
+    /** Open DSH Settings on the model section (settingsNavigation service). */
+    openModelsSettings?: (() => void) | undefined
   }
 
-/** Short window label: 5h / wk / mo. */
-const WINDOW_LABELS: Record<UsageWindowKind, string> = {
-  rolling: '5h',
-  weekly: 'wk',
-  monthly: 'mo',
+/** One failed usage read. */
+interface UsageFailure {
+  readonly code: string
+  readonly message?: string
 }
 
-/** Full window label key for the detail panel. */
-const WINDOW_TITLE_KEYS: Record<UsageWindowKind, OcgoKey> = {
-  rolling: 'ocgo.rolling',
-  weekly: 'ocgo.weekly',
-  monthly: 'ocgo.monthly',
-}
-
-/**
- * Per-window warn/critical thresholds. The rolling 5h window recovers fastest,
- * so it turns orange/red earliest; the monthly window recovers slowest and
- * warns later. Below `warn` = green, `warn`–`critical` = orange, at/above
- * `critical` (or rate-limited) = red.
- */
-export const WINDOW_THRESHOLDS: Record<UsageWindowKind, { warn: number; critical: number }> = {
-  rolling: { warn: 50, critical: 80 },
-  weekly: { warn: 65, critical: 85 },
-  monthly: { warn: 80, critical: 90 },
+/** Failure codes that mean the opencode-go key must be configured or fixed. */
+function isAuthFailure(code: string): boolean {
+  return code === 'noconfig' || code === 'unauthorized' || code === 'http401' || code === 'http403'
 }
 
 /**
@@ -123,46 +148,8 @@ function severityClass(window: UsageWindow): string {
   return css.segOk
 }
 
-/** Detect dark mode via DSH body attribute. */
-function useDarkMode(): boolean {
-  const [dark, setDark] = useState<boolean>(() => {
-    if (typeof document === 'undefined') return false
-    return document.body.hasAttribute('data-ds-dark-theme')
-  })
-  useEffect(() => {
-    const el = document.body
-    if (!el) return
-    const observer = new MutationObserver(() => {
-      setDark(el.hasAttribute('data-ds-dark-theme'))
-    })
-    observer.observe(el, { attributes: true, attributeFilter: ['data-ds-dark-theme'] })
-    return () => observer.disconnect()
-  }, [])
-  return dark
-}
-
-/** The official OpenCode Go logo mark, inlined to avoid extra asset requests. */
-function OcgoLogo(): React.ReactElement {
-  const dark = useDarkMode()
-  if (dark) {
-    return (
-      <svg
-        className={css.logo}
-        width="22"
-        height="12"
-        viewBox="0 0 54 30"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        aria-hidden="true"
-      >
-        <rect width="100%" height="100%" fill="#2c2c2e" />
-        <path d="M24 30H0V0H24V6H6V24H18V18H12V12H24V30Z" fill="#e6edf3" />
-        <path d="M12 18H18V24H6V12H12V18Z" fill="#646464" />
-        <path d="M48 12V24H36V12H48Z" fill="#646464" />
-        <path d="M54 30H30V0H54V30ZM36 24H48V6H36V24Z" fill="#e6edf3" />
-      </svg>
-    )
-  }
+/** The official OpenCode Go logo mark, inlined and themed via DSH label tokens. */
+function OcgoLogo(): ReactElement {
   return (
     <svg
       className={css.logo}
@@ -173,138 +160,95 @@ function OcgoLogo(): React.ReactElement {
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
     >
-      <path d="M24 30H0V0H24V6H6V24H18V18H12V12H24V30Z" fill="#211E1E" />
-      <path d="M12 18H18V24H6V12H12V18Z" fill="#CFCECD" />
-      <path d="M48 12V24H36V12H48Z" fill="#CFCECD" />
-      <path d="M54 30H30V0H54V30ZM36 24H48V6H36V24Z" fill="#211E1E" />
+      <path className={css.logoPrimary} d="M24 30H0V0H24V6H6V24H18V18H12V12H24V30Z" />
+      <path className={css.logoMuted} d="M12 18H18V24H6V12H12V18Z" />
+      <path className={css.logoMuted} d="M48 12V24H36V12H48Z" />
+      <path className={css.logoPrimary} d="M54 30H30V0H54V30ZM36 24H48V6H36V24Z" />
     </svg>
   )
 }
 
-/** Render one window segment: compact `· 5h 23%`, full `· 5h 23% (3h 25m)`. */
-function WindowSegment(props: {
-  window: UsageWindow
-  sep: string
-  compact?: boolean
-}): React.ReactElement {
-  const { window, sep, compact = false } = props
-  const cls = severityClass(window)
+/** Render one window segment: compact `· 5h 23%`. */
+function WindowSegment(props: { window: UsageWindow; sep: string }): ReactElement {
+  const { window, sep } = props
   return (
     <span className={css.seg}>
       <span className={css.segSep}>{sep}</span>
-      <span className={cls}>
+      <span className={severityClass(window)}>
         {WINDOW_LABELS[window.kind]} {window.percent}%
-        {!compact ? ` (${formatDuration(window.resetInSec)})` : ''}
       </span>
     </span>
   )
 }
 
-/** The masked display text for one secret field: `••••abcd`. */
-function maskedText(secret: { set: boolean; tail: string } | undefined): string {
-  if (secret === undefined || !secret.set || secret.tail.length === 0) return ''
-  return `${MASK}${secret.tail}`
-}
-
-/** Which key source is active, as the editor explains it. */
-function keySourceLine(config: MaskedConfigView | null, t: OcgoDockEntryProps['t']): string {
-  if (config === null) return ''
-  if (config.manual.set) return t('ocgo.manualActive', { tail: config.manual.tail })
-  if (config.auto.set) return t('ocgo.autoFound', { tail: config.auto.tail })
-  return t('ocgo.autoMissing')
-}
-
-/** The API-key editor shared by the error state and the Set panel. */
-function KeyPanel(props: {
-  config: MaskedConfigView | null
-  draft: string
-  saving: boolean
-  error: string | null
-  t: OcgoDockEntryProps['t']
-  onDraft: (value: string) => void
-  onSave: () => void
-  onClear: () => void
-}): React.ReactElement {
-  const { config, draft, saving, error, t } = props
+/** The native refresh artwork (16px outline icon). */
+function RefreshIcon(props: { spinning: boolean }): ReactElement {
   return (
-    <span className={css.setPanel}>
-      <span className={css.setHint}>{keySourceLine(config, t)}</span>
-      <label className={css.field}>
-        <span className={css.fieldLabel}>{t('ocgo.apiKey')}</span>
-        <input
-          className={css.fieldInput}
-          value={draft}
-          placeholder="oc_sk_…"
-          spellCheck={false}
-          autoComplete="off"
-          data-testid="ocgo-key-input"
-          onChange={(event) => {
-            props.onDraft(event.target.value)
-          }}
-          onFocus={(event) => {
-            if (event.target.value.startsWith(MASK)) event.target.select()
-          }}
-        />
-      </label>
-      <span className={css.setHint}>{t('ocgo.apiKeyHint')}</span>
-      {error !== null && (
-        <span className={`${css.setHint} ${css.errorText}`} data-testid="ocgo-save-error">
-          {t('ocgo.saveFailed', { message: error })}
-        </span>
-      )}
-      <span className={css.foot}>
-        {config?.manual.set ? (
-          <button type="button" className={css.setBtn} onClick={props.onClear} disabled={saving}>
-            {t('ocgo.clearManual')}
-          </button>
-        ) : (
-          <span />
-        )}
-        <span className={css.footRight}>
-          <button type="button" className={css.refreshBtn} onClick={props.onSave} disabled={saving}>
-            {saving ? t('ocgo.saving') : t('ocgo.save')}
-          </button>
-        </span>
-      </span>
-      <span className={css.setHint}>{t('ocgo.setHint')}</span>
-    </span>
+    <svg
+      className={props.spinning ? css.iconSpinning : undefined}
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        vectorEffect="non-scaling-stroke"
+        d="M14.5001 8C14.5 9.28552 14.1188 10.5422 13.4045 11.611C12.6903 12.6799 11.6752 13.5129 10.4875 14.0049C9.29982 14.4968 7.99295 14.6255 6.73212 14.3747C5.4713 14.124 4.31314 13.505 3.4041 12.596C2.49514 11.687 1.87614 10.5288 1.62537 9.26798C1.37459 8.00716 1.50331 6.70028 1.99525 5.51261C2.48719 4.32494 3.32025 3.30981 4.3891 2.59557C5.45795 1.88134 6.71458 1.50008 8.0001 1.5C9.9001 1.5 11.7001 2.3 13.0001 3.6L14.5001 5.1"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        vectorEffect="non-scaling-stroke"
+        d="M14.4999 1.5V5.1H10.8999"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   )
 }
 
 /**
  * The OpenCode Go usage chip: polls the host snapshot, renders the three
- * windows inline, and expands into a detail panel on click.
+ * windows inline, and opens a detached detail panel on click.
  * @param props - the composed dock entry props.
  */
-export function OcgoDockEntry(props: OcgoDockEntryProps): React.ReactElement | null {
-  const { provider: injectedProvider, subscribeProvider: injectedSubscribeProvider } = props
-  const [view, setView] = useState<OcgoUsageView | null>(null)
+export function OcgoDockEntry(props: OcgoDockEntryProps): ReactElement | null {
+  const {
+    t,
+    provider: injectedProvider,
+    subscribeProvider: injectedSubscribeProvider,
+    openModelsSettings,
+  } = props
+
+  const [data, setData] = useState<OcgoUsageView | null>(null)
+  const [failure, setFailure] = useState<UsageFailure | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+  const [showRefreshFailed, setShowRefreshFailed] = useState(false)
   const [open, setOpen] = useState(false)
-  // Panel mode: 'view' = windows + footer; 'set' = API-key editor.
-  const [mode, setMode] = useState<'view' | 'set'>('view')
-  const [config, setConfig] = useState<MaskedConfigView | null>(null)
-  const [keyDraft, setKeyDraft] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState<string | null>(null)
+  const panelId = useId()
+
   const wrapRef = useRef<HTMLSpanElement>(null)
-  const inflightSave = useRef<Promise<boolean> | null>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const backingRef = useRef<HTMLDivElement>(null)
+  const dataRef = useRef<OcgoUsageView | null>(null)
+  const requestSeqRef = useRef(0)
+  const activeRequestsRef = useRef(0)
+  const refreshingRef = useRef(false)
+  const refreshFailedTimerRef = useRef<number | null>(null)
 
   // Visible only while the session's routed provider is opencode-go. Reading
   // the composer model directory (the same value the model seat renders) picks
   // up the shared catalog default that a brand-new session already shows, so
   // the chip appears before the first message. Subscribing to that store makes
   // model switches show or hide it immediately instead of on the next poll.
-  const subscribeProvider = useCallback(
-    (onStoreChange: () => void): (() => void) => {
-      if (injectedSubscribeProvider === undefined) return () => {}
-      try {
-        return injectedSubscribeProvider(onStoreChange)
-      } catch {
-        return () => {}
-      }
-    },
-    [injectedSubscribeProvider],
-  )
   const readProvider = useCallback((): string | undefined => {
     try {
       return injectedProvider?.()
@@ -312,264 +256,365 @@ export function OcgoDockEntry(props: OcgoDockEntryProps): React.ReactElement | n
       return undefined
     }
   }, [injectedProvider])
+  const subscribeProvider = useCallback(
+    (onStoreChange: () => void): (() => void) => {
+      if (injectedSubscribeProvider === undefined) return () => {}
+      try {
+        return injectedSubscribeProvider(() => {
+          // Close a panel left open for opencode-go when the user switches the
+          // session to another provider, so switching back does not pop it open
+          // unexpectedly.
+          if (!isOpenCodeGo(readProvider())) setOpen(false)
+          onStoreChange()
+        })
+      } catch {
+        return () => {}
+      }
+    },
+    [injectedSubscribeProvider, readProvider],
+  )
   const provider = useSyncExternalStore(subscribeProvider, readProvider, () => undefined)
   const visible = isOpenCodeGo(provider)
 
-  // One periodic tick: fetch the usage snapshot while the chip is visible.
-  const pollNow = useCallback(() => {
-    let live = true
-    ocgoApi.view().then(
-      (snapshot) => {
-        if (live) setView(snapshot)
-      },
-      () => {
-        if (live) setView(null)
-      },
-    )
-    return () => {
-      live = false
+  const windows: UsageWindow[] =
+    data === null
+      ? []
+      : [data.rolling, data.weekly, data.monthly].filter(
+          (window): window is UsageWindow => window !== undefined,
+        )
+  const authFailure = failure !== null && isAuthFailure(failure.code)
+
+  const clearRefreshFailed = useCallback((): void => {
+    if (refreshFailedTimerRef.current !== null) {
+      window.clearTimeout(refreshFailedTimerRef.current)
+      refreshFailedTimerRef.current = null
     }
+    setShowRefreshFailed(false)
   }, [])
 
-  useEffect(() => {
-    if (!visible) return
-    const cleanup = pollNow()
-    const timer = window.setInterval(pollNow, POLL_MS)
-    const onVisibility = (): void => {
-      if (document.visibilityState === 'visible') pollNow()
+  const flashRefreshFailed = useCallback((): void => {
+    if (refreshFailedTimerRef.current !== null) {
+      window.clearTimeout(refreshFailedTimerRef.current)
     }
-    document.addEventListener('visibilitychange', onVisibility)
-    return () => {
-      cleanup()
-      window.clearInterval(timer)
-      document.removeEventListener('visibilitychange', onVisibility)
-    }
-  }, [pollNow, visible])
-
-  /** Load the masked config into the editor draft. */
-  const loadConfig = useCallback(() => {
-    ocgoApi.config().then(
-      (snapshot) => {
-        setConfig(snapshot)
-        setKeyDraft(maskedText(snapshot.manual))
-      },
-      () => {
-        // Editor still opens; the draft stays empty.
-        setConfig(null)
-        setKeyDraft('')
-      },
-    )
+    setShowRefreshFailed(true)
+    refreshFailedTimerRef.current = window.setTimeout(() => {
+      refreshFailedTimerRef.current = null
+      setShowRefreshFailed(false)
+    }, REFRESH_FAILED_MS)
   }, [])
 
   /**
-   * Validate and persist the API-key draft. Resolves true when the panel can
-   * close (nothing to write, or the write succeeded) and false while the
-   * error must stay visible. Concurrent calls share one request.
+   * Read one usage snapshot. A manual refresh bypasses the host cache; polling
+   * is skipped while any manual request is in flight so it cannot supersede
+   * the refresh or clear its spinner.
    */
-  const saveConfig = useCallback((): Promise<boolean> => {
-    if (inflightSave.current !== null) return inflightSave.current
-    const current = config
-    const draft = keyDraft.trim()
-    // Opening the editor pre-fills the masked manual key; leaving it untouched
-    // (or empty while no manual key exists) must not rewrite the file.
-    const unchanged = current === null ? draft.length === 0 : draft === maskedText(current.manual)
-    if (unchanged) {
-      setSaveError(null)
-      return Promise.resolve(true)
+  const load = useCallback(
+    async (refresh: boolean): Promise<void> => {
+      if (refresh) {
+        if (refreshingRef.current) return
+        refreshingRef.current = true
+        setRefreshing(true)
+      } else if (refreshingRef.current || activeRequestsRef.current > 0) {
+        return
+      }
+
+      const seq = ++requestSeqRef.current
+      activeRequestsRef.current += 1
+      try {
+        const next = await (refresh ? ocgoApi.refresh() : ocgoApi.view())
+        if (seq !== requestSeqRef.current) return
+        if (typeof next.error === 'string' && next.error.length > 0) {
+          const nextFailure: UsageFailure = {
+            code: next.error,
+            ...(next.message !== undefined ? { message: next.message } : {}),
+          }
+          setFailure(nextFailure)
+          if (isAuthFailure(next.error)) setOpen(false)
+          if (isAuthFailure(next.error) || dataRef.current === null) clearRefreshFailed()
+          else flashRefreshFailed()
+          return
+        }
+        dataRef.current = next
+        setData(next)
+        setFailure(null)
+        if (next.rolling === undefined && next.weekly === undefined && next.monthly === undefined) {
+          setOpen(false)
+        }
+        clearRefreshFailed()
+      } catch (error) {
+        if (seq !== requestSeqRef.current) return
+        setFailure({
+          code: 'fetch',
+          message: error instanceof Error ? error.message : String(error),
+        })
+        if (dataRef.current !== null) flashRefreshFailed()
+        else clearRefreshFailed()
+      } finally {
+        activeRequestsRef.current = Math.max(0, activeRequestsRef.current - 1)
+        if (seq === requestSeqRef.current) {
+          setLoading(false)
+          if (refresh) {
+            refreshingRef.current = false
+            setRefreshing(false)
+          }
+        }
+      }
+    },
+    [clearRefreshFailed, flashRefreshFailed],
+  )
+
+  // Poll only while the chip is visible. Returning to a visible tab refreshes
+  // immediately instead of waiting for the next ten-second tick.
+  useEffect(() => {
+    if (!visible) return
+    // `load` does not set React state before its first await (it only updates
+    // in-flight refs), so this is the false-positive shape of the rule.
+    // oxlint-disable-next-line react/set-state-in-effect
+    void load(false)
+    const timer = window.setInterval(() => {
+      void load(false)
+    }, POLL_MS)
+    const onVisibility = (): void => {
+      if (document.visibilityState === 'visible') void load(false)
     }
-    const body: { apiKey: string | null } = { apiKey: draft.length === 0 ? null : draft }
-    setSaving(true)
-    setSaveError(null)
-    const promise = ocgoApi
-      .writeConfig(body)
-      .then((snapshot) => {
-        setConfig(snapshot)
-        setKeyDraft(maskedText(snapshot.manual))
-        // The host invalidated its usage cache with the new key: re-read now.
-        void Promise.resolve(pollNow())
-        return true
-      })
-      .catch((error: unknown) => {
-        setSaveError(error instanceof Error ? error.message : String(error))
-        return false
-      })
-      .finally(() => {
-        setSaving(false)
-        inflightSave.current = null
-      })
-    inflightSave.current = promise
-    return promise
-  }, [config, keyDraft, pollNow])
-
-  /** Save and close when the write succeeded; on failure keep the editor open. */
-  const submit = useCallback((): void => {
-    void saveConfig().then((ok) => {
-      if (!ok) return
-      setOpen(false)
-      setMode('view')
-      setSaveError(null)
-    })
-  }, [saveConfig])
-
-  /** Remove the manual override, reverting to the automatic DSH key. */
-  const clearManual = useCallback((): void => {
-    if (inflightSave.current !== null) return
-    setSaving(true)
-    setSaveError(null)
-    const promise = ocgoApi
-      .writeConfig({ apiKey: null })
-      .then((snapshot) => {
-        setConfig(snapshot)
-        setKeyDraft('')
-        void Promise.resolve(pollNow())
-        return true
-      })
-      .catch((error: unknown) => {
-        setSaveError(error instanceof Error ? error.message : String(error))
-        return false
-      })
-      .finally(() => {
-        setSaving(false)
-        inflightSave.current = null
-      })
-    inflightSave.current = promise
-  }, [pollNow])
-
-  /** Close the panel; in set mode this acts as confirm (save then close). */
-  const closePanel = useCallback((): void => {
-    if (mode === 'set') {
-      submit()
-      return
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisibility)
     }
-    setOpen(false)
-    setMode('view')
-  }, [mode, submit])
+  }, [load, visible])
 
-  /** Open the editor (used by the Set button and the error chip). */
-  const openSet = useCallback((): void => {
-    setMode('set')
-    setOpen(true)
-    setSaveError(null)
-    loadConfig()
-  }, [loadConfig])
+  // Invalidate in-flight work and clear the transient-failure timer on unmount.
+  useEffect(() => {
+    return () => {
+      requestSeqRef.current += 1
+      if (refreshFailedTimerRef.current !== null) {
+        window.clearTimeout(refreshFailedTimerRef.current)
+        refreshFailedTimerRef.current = null
+      }
+    }
+  }, [])
 
-  // Close the detail panel when focus leaves the chip: any pointer press
-  // outside the wrapper, or Escape. In set mode this CONFIRMS (saves).
+  // Keep keyboard focus inside the open dialog. The trigger is focused again
+  // explicitly on Escape; clicking outside returns focus to the page target.
+  useEffect(() => {
+    if (!open || !visible || authFailure || windows.length === 0) return
+    menuRef.current?.focus({ preventScroll: true })
+  }, [open, visible, authFailure, windows.length])
+
+  // Modal-like dismissal: outside pointer presses and Escape close the panel.
   useEffect(() => {
     if (!open) return
     const onPointerDown = (event: PointerEvent): void => {
       const target = event.target as Node | null
-      if (target !== null && wrapRef.current !== null && !wrapRef.current.contains(target)) {
-        closePanel()
+      if (
+        target !== null &&
+        (wrapRef.current?.contains(target) || menuRef.current?.contains(target))
+      ) {
+        return
       }
+      setOpen(false)
     }
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') closePanel()
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      setOpen(false)
+      triggerRef.current?.focus({ preventScroll: true })
     }
-    document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown, true)
     return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown, true)
     }
-  }, [open, closePanel])
+  }, [open])
 
-  const refresh = (): void => {
-    ocgoApi.refresh().then(
-      (snapshot) => {
-        setView(snapshot)
-      },
-      () => {
-        // Ignore transport errors on manual refresh; the next poll resyncs.
-      },
-    )
-  }
+  // Position the portal above the trigger, right-aligned, and flip below when
+  // there is not enough room above. Track viewport and content-size changes the
+  // same way the native anchor-positioned model menu does.
+  useLayoutEffect(() => {
+    if (!open || !visible || authFailure || windows.length === 0) return
+    const menu = menuRef.current
+    const trigger = triggerRef.current
+    if (menu === null || trigger === null) return
 
-  const t = props.t
-  const sep = ` ${t('ocgo.sep')} `
+    const place = (): void => {
+      const backing = backingRef.current
+      const rect = trigger.getBoundingClientRect()
+      const vw = window.innerWidth
+      const vh = window.innerHeight
 
-  // Hidden whenever the live provider is not opencode-go — the pi-ocgo-usage
-  // behaviour: switching to e.g. DeepSeek official hides the chip within one
-  // poll interval, so no other provider's user sees OpenCode Go numbers.
+      // Measure the natural content height with the cap lifted, then choose the
+      // side with the most room (preferring above, like the native menu) and
+      // clamp the card into the viewport.
+      menu.style.maxHeight = 'none'
+      const naturalHeight = menu.offsetHeight
+      const aboveMax = Math.min(
+        PANEL_MAX_HEIGHT,
+        Math.max(0, rect.top - PANEL_GAP - VIEWPORT_MARGIN),
+      )
+      const belowMax = Math.min(
+        PANEL_MAX_HEIGHT,
+        Math.max(0, vh - rect.bottom - PANEL_GAP - VIEWPORT_MARGIN),
+      )
+      const fitsAbove = naturalHeight <= aboveMax
+      const fitsBelow = naturalHeight <= belowMax
+      const side: 'top' | 'bottom' =
+        fitsAbove || (!fitsBelow && aboveMax >= belowMax) ? 'top' : 'bottom'
+      const maxHeight = Math.max(0, side === 'top' ? aboveMax : belowMax)
+      const height = Math.min(naturalHeight, maxHeight, Math.max(0, vh - VIEWPORT_MARGIN * 2))
+      const width = Math.min(PANEL_WIDTH, Math.max(0, vw - VIEWPORT_MARGIN * 2))
+
+      const left = Math.min(
+        Math.max(rect.right - width, VIEWPORT_MARGIN),
+        Math.max(VIEWPORT_MARGIN, vw - VIEWPORT_MARGIN - width),
+      )
+      const rawTop = side === 'top' ? rect.top - PANEL_GAP - height : rect.bottom + PANEL_GAP
+      const top = Math.min(
+        Math.max(rawTop, VIEWPORT_MARGIN),
+        Math.max(VIEWPORT_MARGIN, vh - VIEWPORT_MARGIN - height),
+      )
+
+      menu.style.left = `${Math.round(left)}px`
+      menu.style.top = `${Math.round(top)}px`
+      menu.style.width = `${Math.round(width)}px`
+      menu.style.maxHeight = `${Math.round(maxHeight)}px`
+      menu.style.visibility = 'visible'
+      menu.dataset.side = side
+
+      if (backing !== null) {
+        backing.style.left = `${Math.round(left)}px`
+        backing.style.top = `${Math.round(top)}px`
+        backing.style.width = `${Math.round(width)}px`
+        backing.style.height = `${Math.max(0, menu.getBoundingClientRect().height)}px`
+        backing.style.visibility = 'visible'
+        backing.dataset.visible = 'true'
+      }
+    }
+
+    place()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
+    observer?.observe(menu)
+    observer?.observe(trigger)
+    window.addEventListener('resize', place)
+    document.addEventListener('scroll', place, true)
+    const viewport = window.visualViewport
+    viewport?.addEventListener('resize', place)
+    viewport?.addEventListener('scroll', place)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', place)
+      document.removeEventListener('scroll', place, true)
+      viewport?.removeEventListener('resize', place)
+      viewport?.removeEventListener('scroll', place)
+    }
+  }, [open, visible, authFailure, windows.length])
+
   if (!visible) return null
 
-  const error =
-    view === null
-      ? { code: 'fetch' as const, message: t('ocgo.error', { code: 'fetch' }) }
-      : view.error !== undefined
-        ? { code: view.error, message: view.message ?? t('ocgo.error', { code: view.error }) }
-        : null
-
-  const keyPanel = (
-    <KeyPanel
-      config={config}
-      draft={keyDraft}
-      saving={saving}
-      error={saveError}
-      t={t}
-      onDraft={setKeyDraft}
-      onSave={submit}
-      onClear={clearManual}
-    />
-  )
-
-  // Error state: the chip opens the Set editor directly so a stale key can be
-  // replaced in place; clicking outside (or Esc) confirms the write.
-  if (error !== null) {
+  // First read: keep the row stable with a quiet placeholder instead of
+  // flashing an error or a missing-key chip before the host has answered.
+  if (loading && data === null && failure === null) {
     return (
-      <span className={css.wrap} ref={wrapRef} data-testid="ocgo-chip-error">
-        <button
-          type="button"
-          className={open ? `${css.chip} ${css.chipOpen}` : css.chip}
-          onClick={() => {
-            if (open) closePanel()
-            else openSet()
-          }}
-          title={`${error.message}\n${t('ocgo.set')}`}
-        >
-          <OcgoLogo /> &lt;err:{error.code}&gt;
-        </button>
-        {open && <span className={css.details}>{keyPanel}</span>}
+      <span
+        className={`${css.wrap} ${css.chip} ${css.staticChip}`}
+        role="status"
+        aria-label={t('ocgo.loading')}
+        title={t('ocgo.loading')}
+        data-testid="ocgo-chip-loading"
+      >
+        <OcgoLogo />
+        <span className={css.ellipsis} aria-hidden="true">
+          …
+        </span>
       </span>
     )
   }
 
-  // TS: after the error early-return, `view` is a non-null success snapshot.
-  const snapshot = view as OcgoUsageView
-  const windows: UsageWindow[] = [snapshot.rolling, snapshot.weekly, snapshot.monthly].filter(
-    (w): w is UsageWindow => w !== undefined,
-  )
+  // Missing or rejected key: one click opens the model settings where the
+  // opencode-go credential lives. There is no in-chip key editor any more.
+  if (authFailure) {
+    return (
+      <span className={css.wrap} data-testid="ocgo-chip-auth">
+        <button
+          type="button"
+          className={css.chip}
+          onClick={() => openModelsSettings?.()}
+          title={t(failure.code === 'noconfig' ? 'ocgo.authTooltip' : 'ocgo.unauthorizedTooltip')}
+        >
+          <OcgoLogo />
+          <span>{t('ocgo.authMissing')}</span>
+        </button>
+      </span>
+    )
+  }
 
-  // No windows at all (e.g. brand-new account): show unavailable, refreshable.
+  // No usable snapshot: transient host/network errors retry immediately on
+  // click while staying a compact chip (never an inline settings editor).
+  if (data === null) {
+    const detail =
+      failure?.message !== undefined && failure.message.length > 0
+        ? t('ocgo.errorWithMessage', { message: failure.message })
+        : t('ocgo.error')
+    return (
+      <button
+        type="button"
+        className={css.chip}
+        onClick={() => {
+          setLoading(true)
+          void load(true)
+        }}
+        title={detail}
+        aria-label={detail}
+        data-testid="ocgo-chip-error"
+      >
+        <OcgoLogo />
+        <span>{t('ocgo.error')}</span>
+      </button>
+    )
+  }
+
+  // No windows at all (e.g. a brand-new account): keep the legacy refreshable
+  // unavailable state rather than opening an empty panel.
   if (windows.length === 0) {
     return (
       <button
         type="button"
         className={css.chip}
-        onClick={refresh}
+        onClick={() => {
+          void load(true)
+        }}
+        disabled={refreshing}
         title={t('ocgo.refresh')}
         data-testid="ocgo-chip-empty"
       >
-        <OcgoLogo /> {t('ocgo.unavailable')}
+        <OcgoLogo /> <span>{t('ocgo.unavailable')}</span>
       </button>
     )
   }
 
+  const sep = ` ${t('ocgo.sep')} `
   return (
     <span className={css.wrap} ref={wrapRef} data-testid="ocgo-chip">
       <button
+        ref={triggerRef}
         type="button"
         className={open ? `${css.chip} ${css.chipOpen}` : css.chip}
-        onClick={() => {
-          if (open) closePanel()
-          else setOpen(true)
-        }}
+        onClick={() => setOpen((current) => !current)}
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
+        aria-haspopup="dialog"
         title={open ? t('ocgo.collapse') : t('ocgo.expand')}
       >
         <OcgoLogo />
-        {windows.map((w) => (
-          <WindowSegment key={w.kind} window={w} sep={sep} compact />
+        {windows.map((window) => (
+          <WindowSegment key={window.kind} window={window} sep={sep} />
         ))}
+        {showRefreshFailed && !open && (
+          <span className={css.chipRefreshFailed} data-testid="ocgo-chip-refresh-failed">
+            {t('ocgo.refreshFailed')}
+          </span>
+        )}
         <span
           className={open ? `${css.chevron} ${css.chevronOpen}` : css.chevron}
           aria-hidden="true"
@@ -585,46 +630,95 @@ export function OcgoDockEntry(props: OcgoDockEntryProps): React.ReactElement | n
           </svg>
         </span>
       </button>
-      {open && (
-        <span className={css.details}>
-          {mode === 'set' ? (
-            keyPanel
-          ) : (
-            <>
-              {windows.map((w) => (
-                <span key={w.kind} className={css.window}>
-                  <span className={css.windowLabel}>
-                    {w.status === 'rate-limited'
-                      ? t('ocgo.rateLimited')
-                      : t(WINDOW_TITLE_KEYS[w.kind])}
+
+      {open &&
+        !authFailure &&
+        windows.length > 0 &&
+        createPortal(
+          <>
+            <div
+              ref={menuRef}
+              id={panelId}
+              role="dialog"
+              aria-label={t('ocgo.menuLabel')}
+              tabIndex={-1}
+              className={css.menu}
+              data-testid="ocgo-panel"
+            >
+              <div aria-hidden="true" className={css.material} />
+              <div className={css.content}>
+                <div className={css.rows}>
+                  {windows.map((window) => {
+                    const percent = Math.max(0, Math.min(100, window.percent))
+                    const title = t(WINDOW_TITLE_KEYS[window.kind])
+                    return (
+                      <div
+                        key={window.kind}
+                        className={css.metric}
+                        data-testid={`ocgo-row-${window.kind}`}
+                      >
+                        <div className={css.row}>
+                          <span className={css.rowLabel}>{title}</span>
+                          <span className={css.rowValue}>
+                            <span className={`${css.percent} ${severityClass(window)}`}>
+                              {window.percent}%
+                            </span>
+                            <span className={css.reset}>
+                              {t('ocgo.resetsIn', { duration: formatDuration(window.resetInSec) })}
+                            </span>
+                          </span>
+                        </div>
+                        <div
+                          className={css.track}
+                          role="progressbar"
+                          aria-label={title}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-valuenow={percent}
+                        >
+                          <div
+                            className={`${css.fill} ${severityClass(window)}`}
+                            style={{ width: `${percent}%` }}
+                          />
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+                <div className={css.foot}>
+                  <span className={css.feedback} aria-live="polite">
+                    {showRefreshFailed && (
+                      <span data-testid="ocgo-refresh-failed">{t('ocgo.refreshFailed')}</span>
+                    )}
                   </span>
-                  <span className={css.windowValue}>
-                    <span className={severityClass(w)}>{w.percent}%</span>
-                    <span className={css.windowReset}>
-                      {t('ocgo.resetsIn', { duration: formatDuration(w.resetInSec) })}
-                    </span>
+                  <span className={css.footRight}>
+                    <button
+                      type="button"
+                      className={css.iconButton}
+                      onClick={() => {
+                        void load(true)
+                      }}
+                      disabled={refreshing}
+                      aria-label={t('ocgo.refresh')}
+                      aria-busy={refreshing}
+                      title={t('ocgo.refresh')}
+                      data-testid="ocgo-refresh"
+                    >
+                      <RefreshIcon spinning={refreshing} />
+                    </button>
+                    {data.updatedAt !== undefined && (
+                      <span className={css.updated} data-testid="ocgo-updated">
+                        {t('ocgo.fetchedAt', { time: formatClock(data.updatedAt) })}
+                      </span>
+                    )}
                   </span>
-                </span>
-              ))}
-              <span className={css.foot}>
-                <button type="button" className={css.setBtn} onClick={openSet}>
-                  {t('ocgo.set')}
-                </button>
-                <span className={css.footRight}>
-                  <button type="button" className={css.refreshBtn} onClick={refresh}>
-                    {t('ocgo.refresh')}
-                  </button>
-                  {snapshot.updatedAt !== undefined && (
-                    <span className={css.fetchedAt}>
-                      {t('ocgo.fetchedAt', { time: formatClock(snapshot.updatedAt) })}
-                    </span>
-                  )}
-                </span>
-              </span>
-            </>
-          )}
-        </span>
-      )}
+                </div>
+              </div>
+            </div>
+            <div ref={backingRef} aria-hidden="true" className={css.backing} />
+          </>,
+          document.body,
+        )}
     </span>
   )
 }

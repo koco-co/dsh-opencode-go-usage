@@ -13,36 +13,38 @@
 发现。
 
 ```
-OpenCode Go: 5h 7% · wk 2% · mo 1% · upd 20:15
+GO 5h 7% · wk 2% · mo 1% ⌄
 ```
 
 ## 截图
 
-![输入框工具行中的 OpenCode Go chip，以及上方展开的用量弹层](docs/screenshot.png)
+![输入框中的 OpenCode Go 用量 chip，以及上方展开的独立用量弹层](docs/screenshot.png)
 
 ## 特性
 
-- **三个窗口** —— 5 小时滚动 / 每周 / 每月的百分比与重置倒计时。
+- **三个窗口一眼可见** —— 5 小时滚动 / 每周 / 每月的百分比直接显示在 chip 中，以 `·` 分隔。
+- **原生风格用量弹层** —— 点击 chip 在输入框上方展开独立的 280 px 卡片：12 px 圆角、宿主半透明
+  表面、浮层阴影，空间不足时自动从上方翻到下方。每行左侧是完整周期名称，右侧是百分比与重置
+  倒计时，下方还有一条 3 px 的已用比例进度条，颜色随该窗口的绿 / 橙 / 红档位变化。没有设置
+  按钮、输入框或 Key 编辑器。
+- **跟随主题** —— chip、弹层与 GO 标志都使用 DSH 语义 Token，自动适配浅色与深色主题。
+- **底部状态** —— 刷新图标按钮可立即重新查询，旁边显示最近一次成功更新的时间 `更新于 HH:MM`。
 - **分窗口阈值** —— 每个窗口有独立的警告/危险阈值，超过后依次变橙、变红；已限流始终为红色。
   滚动窗口恢复最快、最早警告，每月窗口恢复最慢、最晚警告。
-- **数据新鲜度** —— `upd HH:MM` 显示最近一次成功抓取时间。
-- **轻量轮询** —— chip 每 10 秒轮询一次（切回标签页立即刷新）；host 端缓存 300 秒（可配置），
-  失败后退避 60 秒，不会频繁请求 opencode.ai。
+- **保留旧数据** —— 刷新失败时继续显示上一次成功的百分比，并短暂提示 `刷新失败`。
+- **轻量轮询** —— chip 可见时每 10 秒轮询一次（切回标签页立即刷新）；host 端缓存 300 秒
+  （可配置），失败后退避 60 秒，不会频繁请求 opencode.ai。
 - **按提供商显示** —— 仅当会话当前模型使用 `opencode-go` 提供商时显示。可见性跟随输入框的模型
-  目录（已订阅变更：切换模型立即隐藏或恢复；新会话在首条消息之前也会显示，因为此时使用共享模型
-  目录的默认值）。
-- **自动读取已有 Key** —— 通过 DSH 的 credentials 服务解析 DSH 为 `opencode-go` 提供商保存的
-  `OPENCODE_GO_API_KEY`，无需 cookie、workspace id 或额外配置。
-- **可选手动覆盖** —— chip 的 **Set** 面板可填写另一个 API Key；保存前会先用一次真实请求验证，
-  被拒绝的 Key 不会写盘。手动 Key 优先于自动读取的 Key。
-- **错误状态清晰** —— 未找到 Key 显示 `<err:noconfig>`，Key 无效显示 `<err:unauthorized>`，
-  HTTP 失败显示 `<err:httpXXX>`；出错时点击 chip 直接打开 Set 面板。
-- **Key 不进入浏览器** —— 页面只访问同源 `/api/ocgo-usage` 端点；自动 Key 始终留在 host 侧，
-  Set 面板只显示 `••••` 加末尾 4 位。
+  目录，切换模型立即隐藏或恢复；新会话在首条消息之前也会显示。
+- **只使用 DSH 中的 Key** —— 通过 DSH 的 credentials 服务解析 DSH 为 `opencode-go` 提供商保存的
+  `OPENCODE_GO_API_KEY`。插件没有手动 Key 覆盖，不写入凭据，也不需要 cookie 或 workspace id。
+- **清晰的 Key 状态** —— Key 缺失或被拒绝时 chip 显示 `API Key 未设置`，点击直接打开
+  **设置 → 模型**；临时失败且无数据时显示 `查询失败`，点击重试。
 
 ## 环境要求
 
-- DeepSeek Harness `^0.4.0-rc.1`，使用 web profile（请使用 `1.1.0` 或更新版本；`1.0.1` 仅支持 DSH `0.2.x`）。
+- DeepSeek Harness `^0.4.0-rc.2`，使用 web profile（请使用 `1.2.0` 或更新版本；`1.1.0` 对应
+  DSH `0.4.0-rc.1`，`1.0.1` 仅支持 DSH `0.2.x`）。
 - 已在 DSH 中配置 `opencode-go` 模型提供商与 API Key（设置 → 模型 → `opencode-go`）。
 - 通过 CLI 安装时需要 `PATH` 上有 pnpm（`dsh plugin` 会转发给 pnpm）。
 
@@ -82,45 +84,39 @@ dsh plugin --profile web add link:$(pwd)
 
 ## 使用
 
-点击 chip 展开详情面板：每个窗口显示完整名称、百分比与重置倒计时；底部提供 **Set**、
-**Refresh** 和最近更新时间。
-
 - 仅当会话当前模型使用 `opencode-go` 时渲染 chip；切换模型后立即隐藏或恢复。
-- Key 缺失或被拒绝时 chip 显示错误状态，点击即可打开 Set 面板。
+- 点击 chip 展开独立用量弹层：每行显示完整窗口名称、百分比、剩余重置时间与已用比例进度条。
+  再次点击 chip、点击外部或按 Esc 关闭。
+- 点击弹层底部的刷新按钮立即重新查询；`更新于 HH:MM` 是最近一次成功拉取的时间。刷新失败时
+  继续显示旧数据，并短暂提示 `刷新失败`。
+- Key 缺失或被拒绝时 chip 显示 `API Key 未设置`，点击打开 **设置 → 模型**。
 - 如需停用插件，在 profile 的 `cordis.patch.yml` 中给插件行设置 `enabled: false`（高级用法）。
 
 ## 配置
 
-### 自动读取（默认，无需配置）
+### API Key
 
-每次查询时，host 通过 DSH 的 `credentials` 服务解析 `OPENCODE_GO_API_KEY` —— 也就是你在 DSH
-里为 `opencode-go` 提供商配置的那个 Key。只要该提供商已配置，chip 就会显示真实用量。
+插件本身不需要配置 Key。每次查询时，host 通过 DSH 的 `credentials` 服务解析
+`OPENCODE_GO_API_KEY` —— 也就是你在 DSH 里为 `opencode-go` 提供商配置的那个 Key。Key 缺失或
+被拒绝时，chip 会引导你前往 设置 → 模型。
 
-### 手动覆盖（可选）
+早期版本提供的手动覆盖保存在 `$DSH_HOME/ocgo-usage.json`。现在该覆盖不再被读取；插件也不再
+写入凭据，或暴露 `/api/ocgo-usage/config` 端点。旧文件中若仍留有 `apiKey`，它会被忽略，可以
+直接删除。
 
-点击 chip → **Set** → 输入另一个 API Key → **Save**（或点击外部 / 按 Esc）。host 会先发起一次
-真实用量请求验证：
+### 可选调优
 
-- 验证通过才写入 `$DSH_HOME/ocgo-usage.json`，立即生效；
-- 401/403 等失败会在面板内显示错误，**不会**覆盖现有配置。
-
-**Clear manual key** 会删除手动覆盖，恢复自动读取 DSH 中的 Key。
-
-### 配置文件
-
-`$DSH_HOME/ocgo-usage.json`（默认 `~/.dsh/ocgo-usage.json`），仅保存手动覆盖：
+同一个 `$DSH_HOME/ocgo-usage.json` 可保存非敏感的调优值：
 
 ```jsonc
 {
-  "apiKey": "oc_sk_...",
+  "baseUrl": "https://opencode.ai",
+  "cacheTTL": 300,
+  "timeoutMs": 10000,
 }
 ```
 
-文件以 `0600` 权限写入。
-
-**优先级：** 手动覆盖（配置文件） > DSH `OPENCODE_GO_API_KEY` 凭据 > 无（chip 显示 `noconfig`）。
-
-### 可选环境变量
+也可以用环境变量覆盖：
 
 | 变量                     | 默认值                | 说明                        |
 | ------------------------ | --------------------- | --------------------------- |
@@ -131,22 +127,22 @@ dsh plugin --profile web add link:$(pwd)
 ## 工作原理
 
 - **Host 半**（`src/index.ts`、`src/service.ts`、`src/credentials.ts`、`src/api.ts`、
-  `src/routes.ts`）解析 DSH 凭据或手动 Key，携带 `Authorization: Bearer` 请求
+  `src/routes.ts`）解析 DSH 中 `opencode-go` 的凭据，携带 `Authorization: Bearer` 请求
   `GET https://opencode.ai/zen/go/v1/usage`，把 `usage.rolling / weekly / monthly` 的
   `{ percent, resetsAt, status }` 归一化为 `{ percent, resetInSec, status }` 并缓存；通过同源
-  JSON 端点 `/api/ocgo-usage`、`/api/ocgo-usage/refresh`、`/api/ocgo-usage/config` 提供给浏览器。
+  JSON 端点 `/api/ocgo-usage`、`/api/ocgo-usage/refresh` 提供给浏览器。
 - **浏览器半**（`src/client/`）向 `conversation.input.right` slot 注册 chip，每 10 秒轮询 host
-  端点，按严重级别着色渲染三个窗口；可见性来自已订阅的输入框模型目录（包含目录默认值）。
+  端点，按严重级别着色渲染三个窗口；可见性来自已订阅的输入框模型目录（包含目录默认值）。用量
+  弹层通过 document portal 渲染，避免被输入框的 overflow 裁剪，并根据 chip 的实时位置定位。
 
 浏览器永远看不到完整 Key；抓取与归一化全部在 host 侧完成。
 
 ## 安全
 
-- API Key 由 DSH 的 credentials 服务保存；插件通过 `ctx.credentials.resolve()` 按次读取，不写
+- API Key 只由 DSH 的 credentials 服务保存；插件通过 `ctx.credentials.resolve()` 按次读取，不写
   日志、不放进错误信息。
-- 手动覆盖写入 `$DSH_HOME/ocgo-usage.json`（`chmod 600`），浏览器只看到掩码后的末尾 4 位。
-- 保存手动 Key 前会真实请求一次用量接口验证，避免把拼写错误持久化。
-- 配置写入端点要求 `application/json`，从而对跨源页面强制 CORS 预检。
+- 插件不保存 Key，也不提供写入 Key 的端点；旧配置里的 `apiKey` 会被忽略。
+- 用量数据只通过同源 host 端点进入浏览器。
 
 ## 开发
 
@@ -169,7 +165,7 @@ DSH `packages/client/tsdown.client.ts` 的副本，用于产出 web shell 所需
 
 ## 兼容性
 
-- DeepSeek Harness `^0.4.0-rc.1`。
+- DeepSeek Harness `^0.4.0-rc.2`。
 - 从源码构建需要 Node.js `^24.22.3 || >=26.13.1`。
 
 ## License

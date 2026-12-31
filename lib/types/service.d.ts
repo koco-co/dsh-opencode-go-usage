@@ -1,13 +1,13 @@
 /**
  * @koco-co/dsh-ocgo-usage host service — the cached OpenCode Go usage read.
  *
- * Resolves the API key on every query (manual override > DSH credential),
+ * Resolves the API key on every query from the DSH credential,
  * fetches `/zen/go/v1/usage`, and caches the result so the browser readout can
  * poll without spamming opencode.ai.
  * @module @koco-co/dsh-ocgo-usage/service
  */
 import { Context, Service } from '@deepseek-ai/cordis';
-import type { ApiKeySource, MaskedConfigView, OcgoUsageView } from './types.ts';
+import type { OcgoUsageView } from './types.ts';
 export type { NormalizedUsage, OcgoUsageView, UsageWindow, UsageWindowKind, UsageStatus, } from './types.ts';
 /** Plugin configuration. */
 export interface OcgoUsageConfig {
@@ -18,15 +18,6 @@ export interface OcgoUsageConfig {
 export interface OcgoUsageServiceOptions {
     /** Resolve the key DSH stored for the opencode-go provider. */
     resolveAutoKey?: () => Promise<string | undefined>;
-}
-/** The resolved key state: manual override and the automatic credential. */
-export interface ApiKeyState {
-    /** Manual override from $DSH_HOME/ocgo-usage.json. */
-    readonly manual?: string;
-    /** Key resolved from DSH credentials / ambient env. */
-    readonly auto?: string;
-    /** Which key a query uses (manual wins when both exist). */
-    readonly source: ApiKeySource;
 }
 /** After a failed fetch, skip further provider queries for this long. */
 export declare const FAILURE_COOLDOWN_MS = 60000;
@@ -53,26 +44,13 @@ export declare class OcgoUsageService extends Service {
     isEnabled(): boolean;
     /** Cache TTL from the live config (seconds → ms). */
     private ttlMs;
-    /** Resolve both key sources; manual wins when both exist. */
-    keyState(): Promise<ApiKeyState>;
-    /** Masked key view for the browser config editor. */
-    maskedConfig(): Promise<MaskedConfigView>;
-    /**
-     * Validate a candidate manual key by performing one usage read. Throws
-     * UsageError (code `unauthorized` for a rejected key) on failure.
-     */
-    validateApiKey(apiKey: string): Promise<void>;
+    /** Resolve the key DSH stores for opencode-go (or the ambient fallback). */
+    private resolveKey;
     /** RPC: most recent usage view. Returns the cached view when it is still
      * fresh, otherwise re-queries the provider (deduped when concurrent). */
     view(): Promise<OcgoUsageView>;
     /** RPC: force a fresh provider query (bypasses the cache window). */
     refresh(): Promise<OcgoUsageView>;
-    /**
-     * Drop the cached usage, the failure cooldown, and the last error so the
-     * next read re-queries with the freshly written key. Called after a config
-     * edit.
-     */
-    invalidateCache(): void;
     private query;
 }
 //# sourceMappingURL=service.d.ts.map

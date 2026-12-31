@@ -4,9 +4,10 @@
  * selector) and reads the host's same-origin `/api/ocgo-usage` JSON endpoints:
  * poll the host snapshot (every 10 s),
  * refresh on demand. The chip shows the three usage windows (rolling 5h /
- * weekly / monthly) in a compact form; while the host reports no usable data
- * (missing API key, rejected key, or provider failure) it renders a compact
- * `<err:code>` state whose click opens the API-key editor.
+ * weekly / monthly) in a compact form and opens a detached native-style
+ * overview. A missing or rejected key turns the chip into `API Key 未设置`
+ * and its click jumps straight to DSH Settings → Models; there is no in-chip
+ * key editor.
  *
  * Provider visibility is decided CLIENT-side from the live composer model
  * directory (`ctx.modelDirectories.directoryFor(sessionId).store`) — the same
@@ -27,6 +28,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 // Type-only: pulls the model-selection Context merge (ctx.modelDirectories).
 import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
+// Type-only: pulls the settings navigation Context merge (settingsNavigation).
+import type {} from '@deepseek-ai/dsh-client-ui-settings-general/client'
 // Type-only: pulls the session controller's Context merge (ctx.sessions).
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 // Type-only: pulls the SessionStandardProps merge (sessionId: SessionId).
@@ -67,6 +70,8 @@ export interface OcgoInjected {
   provider(): string | undefined
   /** Subscribe to provider changes (model switches, catalog/credential updates). */
   subscribeProvider(listener: () => void): () => void
+  /** Open DSH Settings on the Models section where opencode-go's key lives. */
+  openModelsSettings(): void
 }
 
 /** Durable model-selection projection shape used as a fallback (owned by dsh-agent). */
@@ -121,6 +126,14 @@ export function apply(ctx: ClientContext): void {
                 subscribeProvider: (listener) => {
                   if (directory === undefined) return () => {}
                   return directory.store.subscribe(listener)
+                },
+                openModelsSettings: () => {
+                  try {
+                    scope.get('settingsNavigation')?.open({ section: 'models' })
+                  } catch {
+                    // The settings dialog is core UI; if it is temporarily
+                    // unavailable, the chip stays a non-throwing affordance.
+                  }
                 },
               }
             },

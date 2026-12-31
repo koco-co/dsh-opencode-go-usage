@@ -28,8 +28,6 @@ export interface NormalizedUsage {
 }
 /** Fully resolved plugin configuration. */
 export interface OcgoConfig {
-    /** Manual API key override from $DSH_HOME/ocgo-usage.json (never env). */
-    readonly apiKey?: string;
     /** OpenCode API base URL (the usage endpoint is `${baseUrl}/zen/go/v1/usage`). */
     readonly baseUrl: string;
     /** Cache TTL in seconds, clamped to [60, 3600]. */
@@ -50,23 +48,5 @@ export interface OcgoUsageView {
     readonly error?: string;
     /** Human-readable failure detail (never contains the API key). */
     readonly message?: string;
-}
-/** One masked secret field for the browser config editor (never the full value). */
-export interface MaskedSecret {
-    /** Whether a value is currently set (env or config file). */
-    readonly set: boolean;
-    /** The last 4 characters of the value (full value when ≤ 4 chars). */
-    readonly tail: string;
-}
-/** Which key the plugin currently uses: the manual override, the DSH credential, or none. */
-export type ApiKeySource = 'manual' | 'auto' | 'none';
-/** The browser-facing config view: which fields are set, masked. */
-export interface MaskedConfigView {
-    /** Manual override saved in `$DSH_HOME/ocgo-usage.json` (masked). */
-    readonly manual: MaskedSecret;
-    /** Key resolved from DSH credentials / `OPENCODE_GO_API_KEY` (masked). */
-    readonly auto: MaskedSecret;
-    /** Which key wins right now (manual > auto). */
-    readonly source: ApiKeySource;
 }
 //# sourceMappingURL=types.d.ts.map

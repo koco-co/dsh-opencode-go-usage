@@ -1,16 +1,16 @@
 /**
  * @koco-co/dsh-ocgo-usage host service — the cached OpenCode Go usage read.
  *
- * Resolves the API key on every query (manual override > DSH credential),
+ * Resolves the API key on every query from the DSH credential,
  * fetches `/zen/go/v1/usage`, and caches the result so the browser readout can
  * poll without spamming opencode.ai.
  * @module @koco-co/dsh-ocgo-usage/service
  */
 
 import { Context, Service } from '@deepseek-ai/cordis'
-import { fetchUsage, fetchViaApiKey, UsageError } from './api.ts'
-import { loadConfig, maskSecret } from './config.ts'
-import type { ApiKeySource, MaskedConfigView, NormalizedUsage, OcgoUsageView } from './types.ts'
+import { fetchUsage, UsageError } from './api.ts'
+import { loadConfig } from './config.ts'
+import type { NormalizedUsage, OcgoUsageView } from './types.ts'
 
 export type {
   NormalizedUsage,
@@ -30,16 +30,6 @@ export interface OcgoUsageConfig {
 export interface OcgoUsageServiceOptions {
   /** Resolve the key DSH stored for the opencode-go provider. */
   resolveAutoKey?: () => Promise<string | undefined>
-}
-
-/** The resolved key state: manual override and the automatic credential. */
-export interface ApiKeyState {
-  /** Manual override from $DSH_HOME/ocgo-usage.json. */
-  readonly manual?: string
-  /** Key resolved from DSH credentials / ambient env. */
-  readonly auto?: string
-  /** Which key a query uses (manual wins when both exist). */
-  readonly source: ApiKeySource
 }
 
 /** After a failed fetch, skip further provider queries for this long. */
@@ -90,44 +80,14 @@ export class OcgoUsageService extends Service {
     return loadConfig().cacheTTL * 1000
   }
 
-  /** Resolve both key sources; manual wins when both exist. */
-  async keyState(): Promise<ApiKeyState> {
-    const manual = loadConfig().apiKey
-    let auto: string | undefined
+  /** Resolve the key DSH stores for opencode-go (or the ambient fallback). */
+  private async resolveKey(): Promise<string | undefined> {
     try {
-      auto = await this.resolveAutoKey()
+      const value = await this.resolveAutoKey()
+      return value?.trim() || undefined
     } catch {
-      auto = undefined
+      return undefined
     }
-    const source: ApiKeySource =
-      manual !== undefined ? 'manual' : auto !== undefined ? 'auto' : 'none'
-    return {
-      ...(manual !== undefined ? { manual } : {}),
-      ...(auto !== undefined ? { auto } : {}),
-      source,
-    }
-  }
-
-  /** Masked key view for the browser config editor. */
-  async maskedConfig(): Promise<MaskedConfigView> {
-    const state = await this.keyState()
-    return {
-      manual: maskSecret(state.manual),
-      auto: maskSecret(state.auto),
-      source: state.source,
-    }
-  }
-
-  /**
-   * Validate a candidate manual key by performing one usage read. Throws
-   * UsageError (code `unauthorized` for a rejected key) on failure.
-   */
-  async validateApiKey(apiKey: string): Promise<void> {
-    const key = apiKey.trim()
-    if (key.length === 0) {
-      throw new UsageError('API key must not be empty', 'noconfig')
-    }
-    await fetchViaApiKey(key, loadConfig())
   }
 
   /** RPC: most recent usage view. Returns the cached view when it is still
@@ -174,22 +134,9 @@ export class OcgoUsageService extends Service {
     return view
   }
 
-  /**
-   * Drop the cached usage, the failure cooldown, and the last error so the
-   * next read re-queries with the freshly written key. Called after a config
-   * edit.
-   */
-  invalidateCache(): void {
-    this.cached = undefined
-    this.cachedAt = 0
-    this.failureUntilMs = 0
-    this.lastError = undefined
-  }
-
   private async query(): Promise<OcgoUsageView> {
     try {
-      const state = await this.keyState()
-      const key = state.manual ?? state.auto
+      const key = await this.resolveKey()
       const data = await fetchUsage(key ?? '', loadConfig())
       this.cached = data
       this.cachedAt = Date.now()

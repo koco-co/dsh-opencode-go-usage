@@ -1,11 +1,8 @@
 /**
- * Unit tests for the cached usage service and its API-key resolution.
+ * Unit tests for the cached usage service and its DSH credential resolution.
  * @module @koco-co/dsh-ocgo-usage/service.test
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OcgoUsageService } from './service.ts'
@@ -39,23 +36,17 @@ function authOf(call: unknown[] | undefined): string | undefined {
 
 describe('OcgoUsageService', () => {
   let ctx: Context
-  let tmp: string
 
   beforeEach(() => {
-    tmp = mkdtempSync(join(tmpdir(), 'dsh-ocgo-usage-svc-'))
-    process.env.DSH_HOME = tmp
     ctx = new Context()
   })
 
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
-    delete process.env.DSH_HOME
-    delete process.env.OPENCODE_GO_API_KEY
-    rmSync(tmp, { recursive: true, force: true })
   })
 
-  it('reads usage with the auto-resolved DSH key', async () => {
+  it('reads usage with the DSH-resolved opencode-go key', async () => {
     const fetchMock = vi.fn(async () => usageResponse())
     vi.stubGlobal('fetch', fetchMock)
     const service = new OcgoUsageService(ctx, {}, { resolveAutoKey: async () => 'oc_sk_auto' })
@@ -67,18 +58,7 @@ describe('OcgoUsageService', () => {
     expect(authOf(fetchMock.mock.calls[0])).toBe('Bearer oc_sk_auto')
   })
 
-  it('prefers the manual override over the automatic key', async () => {
-    writeFileSync(join(tmp, 'ocgo-usage.json'), JSON.stringify({ apiKey: 'oc_sk_manual' }))
-    const fetchMock = vi.fn(async () => usageResponse())
-    vi.stubGlobal('fetch', fetchMock)
-    const service = new OcgoUsageService(ctx, {}, { resolveAutoKey: async () => 'oc_sk_auto' })
-    await service.view()
-    expect(authOf(fetchMock.mock.calls[0])).toBe('Bearer oc_sk_manual')
-    const state = await service.keyState()
-    expect(state).toMatchObject({ source: 'manual', manual: 'oc_sk_manual', auto: 'oc_sk_auto' })
-  })
-
-  it('reports noconfig without fetching when neither key exists', async () => {
+  it('reports noconfig without fetching when no DSH credential exists', async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
     const service = new OcgoUsageService(ctx, {}, { resolveAutoKey: async () => undefined })
@@ -87,9 +67,14 @@ describe('OcgoUsageService', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('treats a rejecting key resolver as no key', async () => {
-    const service = new OcgoUsageService(
-      ctx,
+  it('treats a blank key and a rejecting resolver as noconfig', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const blank = new OcgoUsageService(ctx, {}, { resolveAutoKey: async () => '   ' })
+    expect((await blank.view()).error).toBe('noconfig')
+    const rejectingCtx = new Context()
+    const rejecting = new OcgoUsageService(
+      rejectingCtx,
       {},
       {
         resolveAutoKey: async () => {
@@ -97,8 +82,18 @@ describe('OcgoUsageService', () => {
         },
       },
     )
-    const state = await service.keyState()
-    expect(state.source).toBe('none')
+    expect((await rejecting.view()).error).toBe('noconfig')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('maps a rejected upstream key to unauthorized and exposes a safe message', async () => {
+    const fetchMock = vi.fn(async () => new Response('no', { status: 401 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const service = new OcgoUsageService(ctx, {}, { resolveAutoKey: async () => 'k' })
+    const view = await service.view()
+    expect(view.error).toBe('unauthorized')
+    expect(view.message).toContain('HTTP 401')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('deduplicates concurrent view() calls into one fetch', async () => {
@@ -138,37 +133,11 @@ describe('OcgoUsageService', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
-  it('invalidateCache() forces the next view to refetch', async () => {
-    const fetchMock = vi.fn(async () => usageResponse())
-    vi.stubGlobal('fetch', fetchMock)
+  it('no longer exposes the legacy manual-key surface', () => {
     const service = new OcgoUsageService(ctx, {}, { resolveAutoKey: async () => 'k' })
-    await service.view()
-    service.invalidateCache()
-    await service.view()
-    expect(fetchMock).toHaveBeenCalledTimes(2)
-  })
-
-  it('validateApiKey() rejects an unauthorized key without writing config', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response('no', { status: 401 })),
-    )
-    const service = new OcgoUsageService(ctx, {}, { resolveAutoKey: async () => undefined })
-    await expect(service.validateApiKey('oc_sk_bad')).rejects.toMatchObject({
-      code: 'unauthorized',
-    })
-    expect((await service.keyState()).source).toBe('none')
-  })
-
-  it('masks both key sources and never leaks the full key', async () => {
-    writeFileSync(join(tmp, 'ocgo-usage.json'), JSON.stringify({ apiKey: 'oc_sk_manual_abcd' }))
-    const service = new OcgoUsageService(ctx, {}, { resolveAutoKey: async () => 'oc_sk_auto_wxyz' })
-    const masked = await service.maskedConfig()
-    expect(masked.manual).toEqual({ set: true, tail: 'abcd' })
-    expect(masked.auto).toEqual({ set: true, tail: 'wxyz' })
-    expect(masked.source).toBe('manual')
-    expect(JSON.stringify(masked)).not.toContain('oc_sk_manual_abcd')
-    expect(JSON.stringify(masked)).not.toContain('oc_sk_auto_wxyz')
+    expect('validateApiKey' in service).toBe(false)
+    expect('maskedConfig' in service).toBe(false)
+    expect('invalidateCache' in service).toBe(false)
   })
 
   it('answers disabled when the plugin is switched off', async () => {

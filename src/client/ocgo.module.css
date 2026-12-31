@@ -1,40 +1,55 @@
-/* @koco-co/dsh-ocgo-usage composer tool-row chip styles. */
+/* @koco-co/dsh-ocgo-usage composer chip, native-style detached usage panel. */
+
 .wrap {
   position: relative;
   display: inline-flex;
 }
 
+/* Match the native model-selector trigger geometry and states. */
 .chip {
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 6px 0 8px;
+  gap: 4px;
+  height: 28px;
+  padding: 0 4px 0 8px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--dsw-radius-sm, 8px);
   background: transparent;
-  color: var(--dsw-alias-label-primary, #0f1115);
-  font-size: 12px;
-  line-height: 1;
+  color: var(--dsw-alias-label-secondary, #5c5f66);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
   cursor: pointer;
   white-space: nowrap;
   user-select: none;
   transition: background-color 0.12s ease;
 }
 
-.chip:hover,
-.chipOpen {
-  background: var(--dsw-alias-interactive-bg-hover, rgba(38, 49, 72, 0.06));
+@media (hover: hover) {
+  .chip:hover:not(:disabled),
+  .chipOpen {
+    background: var(--dsw-alias-interactive-bg-hover, rgba(38, 49, 72, 0.06));
+  }
 }
 
-.seg {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 3px;
+.chip:focus-visible {
+  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #4d6bfe));
+  outline-offset: -2px;
 }
 
-.segSep {
-  opacity: 0.45;
+.chip:disabled {
+  cursor: default;
+}
+
+.staticChip {
+  cursor: default;
+}
+
+.ellipsis {
+  color: var(--dsw-alias-label-tertiary, #8a8d93);
+  letter-spacing: 0.06em;
 }
 
 .logo {
@@ -42,10 +57,29 @@
   flex: none;
 }
 
+.logoPrimary {
+  fill: var(--dsw-alias-label-primary, #0f1115);
+}
+
+.logoMuted {
+  fill: var(--dsw-alias-label-caption, #8a8d93);
+}
+
+.seg {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.segSep {
+  opacity: 0.45;
+}
+
 .chevron {
   display: inline-flex;
   flex: none;
-  color: var(--dsw-alias-label-caption, #81858c);
+  color: var(--dsw-alias-label-tertiary, #8a8d93);
   transition: transform 0.12s ease;
 }
 
@@ -53,77 +87,142 @@
   transform: rotate(180deg);
 }
 
+/* Semantic palette; thresholds live in Window thresholds code. */
 .segOk {
-  color: #46784e;
+  color: var(--dsw-alias-state-success-primary, #46784e);
 }
 
 .segWarn {
-  color: #a3681f;
+  color: var(--dsw-alias-state-warn-primary, #a3681f);
 }
 
 .segCrit {
-  color: #a63f3f;
+  color: var(--dsw-alias-state-error-primary, #a63f3f);
   font-weight: 600;
 }
 
-/* The fixed palette needs lighter variants on the dark canvas to stay legible. */
-:global([data-ds-dark-theme]) .segOk {
-  color: #86b58f;
+.chipRefreshFailed {
+  color: var(--dsw-alias-state-error-primary, #a63f3f);
+  font-size: 12px;
+  line-height: 18px;
+  margin-left: 2px;
 }
 
-:global([data-ds-dark-theme]) .segWarn {
-  color: #d8a25f;
-}
+/* --------------------------------------------------------------------------
+ * Detached usage panel. Mirrors the host's ModelSelect menu: 280px compact
+ * card, 12px corners, translucent material, elevation stroke/shadow and a
+ * fades-only enter so the backdrop filter keeps working.
+ * ----------------------------------------------------------------------- */
 
-:global([data-ds-dark-theme]) .segCrit {
-  color: #e08585;
-}
-
-.details {
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 40;
+.menu {
+  box-sizing: border-box;
+  position: fixed;
+  z-index: 1100;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  min-width: 220px;
-  padding: 8px 10px;
-  border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
-  border-radius: 8px;
-  background: var(--dsw-specific-menu, #ffffff);
+  width: 280px;
+  max-width: calc(100vw - 24px);
+  padding: 4px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--dsw-radius-md, 12px);
   color: var(--dsw-alias-label-primary, #0f1115);
-  box-shadow: var(--dsw-shadow-lv3, 0 4px 12px rgba(0, 0, 0, 0.08));
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 20px;
+  visibility: hidden;
+  isolation: isolate;
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.08));
+  box-shadow: var(--dsw-elevation-prominent, 0 8px 24px rgba(0, 0, 0, 0.16));
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2, rgba(0, 0, 0, 0.16));
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2, rgba(0, 0, 0, 0.28));
 }
 
-.window {
+.menu:focus {
+  outline: none;
+}
+
+.menu > * {
+  animation: ocgo-menu-in 100ms ease-out;
+}
+
+.material {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--dsw-menu-surface-fill, var(--dsw-alias-bg-layer-2, #ffffff));
+  backdrop-filter: var(--dsw-menu-backdrop-filter, blur(20px));
+  pointer-events: none;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.metric {
+  display: flex;
+  flex-direction: column;
+}
+
+.row {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-height: 26px;
+  padding: 4px 8px 2px;
 }
 
-.windowLabel {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--dsw-alias-label-secondary, #61666b);
-  opacity: 0.9;
+.track {
+  height: 3px;
+  margin: 0 8px 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.08));
 }
 
-.windowValue {
+.fill {
+  height: 100%;
+  border-radius: inherit;
+  background: currentColor;
+  transition: width 0.2s ease;
+}
+
+.rowLabel {
+  color: var(--dsw-alias-label-secondary, #5c5f66);
+  font-size: 13px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.rowValue {
   display: inline-flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 8px;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-.windowReset {
-  opacity: 0.65;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
+.percent {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+.reset {
+  color: var(--dsw-alias-label-tertiary, #8a8d93);
+  font-size: 12px;
+  line-height: 18px;
 }
 
 .foot {
@@ -131,96 +230,114 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  border-top: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.04));
-  padding-top: 6px;
-  font-size: 11px;
+  min-height: 28px;
+  padding: 4px 2px 0 8px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.08));
 }
 
-/* The right cluster of the footer: `refresh upd HH:MM`, right-aligned. */
+.feedback {
+  min-width: 0;
+  color: var(--dsw-alias-state-error-primary, #a63f3f);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
 .footRight {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   margin-left: auto;
 }
 
-.setBtn {
-  border: 0;
-  background: 0 0;
-  color: var(--dsw-alias-state-business-primary, #3964fe);
-  font-size: 11px;
-  cursor: pointer;
-  padding: 0;
-}
-
-.setBtn:hover {
-  text-decoration: underline;
-}
-
-.fetchedAt {
-  opacity: 0.6;
-}
-
-.refreshBtn {
-  border: 0;
-  background: 0 0;
-  color: var(--dsw-alias-state-business-primary, #3964fe);
-  font-size: 11px;
-  cursor: pointer;
-  padding: 0;
-}
-
-.refreshBtn:hover {
-  text-decoration: underline;
-}
-
-/* The Set editor panel. */
-.setPanel {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 260px;
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.fieldLabel {
-  color: var(--dsw-alias-label-secondary, #61666b);
-  opacity: 0.75;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-
-.fieldInput {
+.iconButton {
   box-sizing: border-box;
-  width: 100%;
-  border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
-  background: var(--dsw-alias-bg-layer-1, #ffffff);
-  color: var(--dsw-alias-label-primary, #0f1115);
-  border-radius: 6px;
-  height: 26px;
-  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-sm, 8px);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, #5c5f66);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .iconButton:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover, rgba(38, 49, 72, 0.06));
+    color: var(--dsw-alias-label-primary, #0f1115);
+  }
+}
+
+.iconButton:focus-visible {
+  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #4d6bfe));
+  outline-offset: 1px;
+}
+
+.iconButton:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.iconSpinning {
+  animation: ocgo-spin 0.8s linear infinite;
+}
+
+.updated {
+  color: var(--dsw-alias-label-tertiary, #8a8d93);
   font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  outline: none;
 }
 
-.fieldInput:focus {
-  border-color: var(--dsw-alias-state-business-primary, #3964fe);
+/* Opaque backing behind the page lets macOS/Chromium blur page content over
+ * native window vibrancy. It shares the menu's fixed geometry. */
+.backing {
+  display: none;
+  position: fixed;
+  z-index: -1;
+  border-radius: var(--dsw-radius-md, 12px);
+  background: var(--dsw-alias-bg-base, #ffffff);
+  pointer-events: none;
+  visibility: hidden;
 }
 
-.setHint {
-  opacity: 0.55;
-  font-size: 11px;
+:global(html[data-platform='darwin']) .backing {
+  display: block;
 }
 
-.errorText {
-  color: var(--dsw-alias-state-error-primary, #dc2626);
-  font-size: 11px;
-  max-width: 240px;
-  white-space: normal;
+.backing[data-visible='true'] {
+  animation: ocgo-menu-in 100ms ease-out;
+}
+
+@keyframes ocgo-menu-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ocgo-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip,
+  .chevron,
+  .fill {
+    transition: none;
+  }
+  .menu > *,
+  .backing,
+  .iconSpinning {
+    animation: none;
+  }
 }

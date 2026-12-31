@@ -1,16 +1,13 @@
 /**
  * @koco-co/dsh-ocgo-usage HTTP routes — the browser half talks to the host through
- * plain same-origin JSON endpoints (`/api/ocgo-usage`, `/api/ocgo-usage/refresh`
- * and the API-key editor `/api/ocgo-usage/config`), which the host answers from
- * the cached OpenCode Go usage read. The client never sees the full key — the
- * editor serves masked tails and validates a new key before writing it.
+ * plain same-origin JSON endpoints (`/api/ocgo-usage`, `/api/ocgo-usage/refresh`),
+ * which the host answers from the cached OpenCode Go usage read. The API key
+ * never reaches the browser.
  * @module @koco-co/dsh-ocgo-usage/routes
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
-import { UsageError } from './api.ts'
-import { writeConfigFile } from './config.ts'
 import type { OcgoUsageService, OcgoUsageView } from './service.ts'
 
 /** Browser-facing base path of the usage API. */
@@ -27,36 +24,6 @@ function requireMethod(req: IncomingMessage, res: ServerResponse, method: string
   if (req.method === method) return true
   json(res, 405, { ok: false, error: 'method-not-allowed' })
   return false
-}
-
-/** Read a bounded JSON request body. */
-function readJsonBody(req: IncomingMessage): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = []
-    let size = 0
-    req.on('data', (chunk: Buffer) => {
-      size += chunk.length
-      if (size > 64 * 1024) {
-        reject(new Error('body-too-large'))
-        req.destroy()
-        return
-      }
-      chunks.push(chunk)
-    })
-    req.on('end', () => {
-      const raw = Buffer.concat(chunks).toString('utf8')
-      if (raw.length === 0) {
-        resolve({})
-        return
-      }
-      try {
-        resolve(JSON.parse(raw) as unknown)
-      } catch {
-        reject(new Error('bad-json'))
-      }
-    })
-    req.on('error', reject)
-  })
 }
 
 /** Wrap one async usage read as a GET JSON route. */
@@ -79,94 +46,10 @@ function getRoute(path: string, run: () => Promise<OcgoUsageView>): WebRoute {
   }
 }
 
-/** Describe a failed config write for the browser without leaking the key. */
-function writeError(error: unknown): { status: number; body: unknown } {
-  if (error instanceof UsageError) {
-    return {
-      status: 400,
-      body: { ok: false, error: error.code, message: error.message },
-    }
-  }
-  const message = error instanceof Error ? error.message : String(error)
-  return { status: 400, body: { ok: false, error: 'invalid', message } }
-}
-
-/**
- * The config editor routes: GET the masked key view, POST a manual key
- * override to validate and write. Clearing a key is `{ apiKey: null }` or an
- * empty string. A successful write invalidates the usage cache so the next
- * poll re-queries with the fresh key immediately (bypassing any cooldown).
- */
-function makeConfigRoutes(service: OcgoUsageService): WebRoute[] {
-  const read = (): Promise<unknown> => service.maskedConfig()
-  const write = async (req: IncomingMessage): Promise<unknown> => {
-    const body = (await readJsonBody(req)) as { apiKey?: unknown }
-    if ('apiKey' in body) {
-      const raw = body.apiKey
-      if (raw === null || raw === undefined || raw === '') {
-        writeConfigFile({ apiKey: null })
-      } else if (typeof raw !== 'string') {
-        throw new UsageError('apiKey must be a string or null', 'invalid')
-      } else {
-        const key = raw.trim()
-        if (key.length === 0) {
-          writeConfigFile({ apiKey: null })
-        } else {
-          // Validate before persisting: a typo must not silently replace the
-          // working key in the config file.
-          await service.validateApiKey(key)
-          writeConfigFile({ apiKey: key })
-        }
-      }
-      service.invalidateCache()
-    }
-    return service.maskedConfig()
-  }
-  return [
-    {
-      kind: 'exact',
-      path: `${OCGO_API_PREFIX}/config`,
-      handler: (req: IncomingMessage, res: ServerResponse): void => {
-        if (req.method === 'GET') {
-          Promise.resolve(read()).then(
-            (value) => json(res, 200, value),
-            (error) => {
-              json(res, 500, {
-                ok: false,
-                error: error instanceof Error ? error.message : String(error),
-              })
-            },
-          )
-          return
-        }
-        if (req.method === 'POST') {
-          // Requiring JSON forces a CORS preflight for cross-origin callers,
-          // so a random web page cannot POST a key with a "simple" request.
-          const contentType = req.headers['content-type'] ?? ''
-          if (!contentType.toLowerCase().startsWith('application/json')) {
-            json(res, 415, { ok: false, error: 'unsupported-media-type' })
-            return
-          }
-          Promise.resolve(write(req)).then(
-            (value) => json(res, 200, value),
-            (error) => {
-              const { status, body } = writeError(error)
-              json(res, status, body)
-            },
-          )
-          return
-        }
-        json(res, 405, { ok: false, error: 'method-not-allowed' })
-      },
-    },
-  ]
-}
-
 /** Build the full usage API route family for one service. */
 export function makeOcgoRoutes(service: OcgoUsageService): WebRoute[] {
   return [
     getRoute(OCGO_API_PREFIX, () => service.view()),
     getRoute(`${OCGO_API_PREFIX}/refresh`, () => service.refresh()),
-    ...makeConfigRoutes(service),
   ]
 }

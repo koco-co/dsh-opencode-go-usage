@@ -1,9 +1,9 @@
 /**
- * Unit tests for the configuration loader and manual-key writer.
+ * Unit tests for the non-secret tuning loader (env / ocgo-usage.json).
  * @module @koco-co/dsh-ocgo-usage/config.test
  */
 
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -15,11 +15,9 @@ import {
   ENV_CACHE_TTL,
   ENV_TIMEOUT_MS,
   loadConfig,
-  maskSecret,
-  writeConfigFile,
 } from './config.ts'
 
-const ENV_KEYS = [ENV_BASE_URL, ENV_CACHE_TTL, ENV_TIMEOUT_MS, 'DSH_HOME', 'OPENCODE_GO_API_KEY']
+const ENV_KEYS = [ENV_BASE_URL, ENV_CACHE_TTL, ENV_TIMEOUT_MS, 'DSH_HOME']
 
 /** Clear every env var the config reads, remembering the previous values. */
 function clearEnv(): Record<string, string | undefined> {
@@ -53,18 +51,24 @@ describe('loadConfig', () => {
     rmSync(tmp, { recursive: true, force: true })
   })
 
-  it('returns defaults when nothing is configured', () => {
+  it('returns defaults and never reads an API key from config or env', () => {
     const cfg = loadConfig()
-    expect(cfg.apiKey).toBeUndefined()
-    expect(cfg.baseUrl).toBe(DEFAULT_BASE_URL)
-    expect(cfg.cacheTTL).toBe(DEFAULT_CACHE_TTL)
-    expect(cfg.timeoutMs).toBe(DEFAULT_TIMEOUT_MS)
+    expect(cfg).toEqual({
+      baseUrl: DEFAULT_BASE_URL,
+      cacheTTL: DEFAULT_CACHE_TTL,
+      timeoutMs: DEFAULT_TIMEOUT_MS,
+    })
   })
 
-  it('reads the manual apiKey from the config file only (never from env)', () => {
-    writeFileSync(join(tmp, 'ocgo-usage.json'), JSON.stringify({ apiKey: '  oc_sk_file  ' }))
-    process.env.OPENCODE_GO_API_KEY = 'oc_sk_env'
-    expect(loadConfig().apiKey).toBe('oc_sk_file')
+  it('ignores legacy apiKey values in the config file', () => {
+    writeFileSync(
+      join(tmp, 'ocgo-usage.json'),
+      JSON.stringify({ apiKey: 'oc_sk_legacy', baseUrl: 'https://file.example' }),
+    )
+    const cfg = loadConfig()
+    expect(cfg.baseUrl).toBe('https://file.example')
+    expect('apiKey' in cfg).toBe(false)
+    expect(JSON.stringify(cfg)).not.toContain('oc_sk_legacy')
   })
 
   it('lets env override baseUrl/cacheTTL/timeoutMs', () => {
@@ -90,90 +94,6 @@ describe('loadConfig', () => {
     expect(loadConfig().cacheTTL).toBe(3600)
     writeFileSync(join(tmp, 'ocgo-usage.json'), '{not json')
     const cfg = loadConfig()
-    expect(cfg.apiKey).toBeUndefined()
     expect(cfg.baseUrl).toBe(DEFAULT_BASE_URL)
-  })
-})
-
-describe('maskSecret', () => {
-  it('exposes only the last four characters', () => {
-    expect(maskSecret(undefined)).toEqual({ set: false, tail: '' })
-    expect(maskSecret('')).toEqual({ set: false, tail: '' })
-    expect(maskSecret('abcd')).toEqual({ set: true, tail: 'abcd' })
-    expect(maskSecret('oc_sk_1234567890abcd')).toEqual({ set: true, tail: 'abcd' })
-  })
-})
-
-describe('writeConfigFile', () => {
-  let savedEnv: Record<string, string | undefined>
-  let tmp: string
-
-  beforeEach(() => {
-    savedEnv = clearEnv()
-    tmp = mkdtempSync(join(tmpdir(), 'dsh-ocgo-usage-write-'))
-    process.env.DSH_HOME = tmp
-  })
-
-  afterEach(() => {
-    restoreEnv(savedEnv)
-    rmSync(tmp, { recursive: true, force: true })
-  })
-
-  it('writes the manual key with mode 0600 and returns only the mask', () => {
-    const masked = writeConfigFile({ apiKey: 'oc_sk_new_secret_abcd' })
-    expect(masked).toEqual({ set: true, tail: 'abcd' })
-    expect(loadConfig().apiKey).toBe('oc_sk_new_secret_abcd')
-    const raw = readFileSync(join(tmp, 'ocgo-usage.json'), 'utf8')
-    expect(raw).toContain('oc_sk_new_secret_abcd')
-    expect(statSync(join(tmp, 'ocgo-usage.json')).mode & 0o777).toBe(0o600)
-  })
-
-  it('preserves baseUrl/cacheTTL and drops legacy cookie/workspaceID', () => {
-    writeFileSync(
-      join(tmp, 'ocgo-usage.json'),
-      JSON.stringify({
-        apiKey: 'oc_sk_old',
-        cookie: 'auth=legacy; oc_locale=en',
-        workspaceID: 'wrk_legacy',
-        baseUrl: 'https://example.com',
-        cacheTTL: 120,
-      }),
-    )
-    writeConfigFile({ apiKey: 'oc_sk_newer' })
-    const raw = JSON.parse(readFileSync(join(tmp, 'ocgo-usage.json'), 'utf8')) as Record<
-      string,
-      unknown
-    >
-    expect(raw.apiKey).toBe('oc_sk_newer')
-    expect(raw.baseUrl).toBe('https://example.com')
-    expect(raw.cacheTTL).toBe(120)
-    expect(raw.cookie).toBeUndefined()
-    expect(raw.workspaceID).toBeUndefined()
-  })
-
-  it('clears the override when passed null or an empty string', () => {
-    writeConfigFile({ apiKey: 'oc_sk_manual' })
-    expect(writeConfigFile({ apiKey: null })).toEqual({ set: false, tail: '' })
-    expect(loadConfig().apiKey).toBeUndefined()
-    writeConfigFile({ apiKey: 'oc_sk_again' })
-    writeConfigFile({ apiKey: '   ' })
-    expect(loadConfig().apiKey).toBeUndefined()
-  })
-
-  it('leaves fields absent from the write untouched', () => {
-    writeFileSync(
-      join(tmp, 'ocgo-usage.json'),
-      JSON.stringify({
-        apiKey: 'oc_sk_keep',
-        baseUrl: 'https://keep.example',
-      }),
-    )
-    writeConfigFile({})
-    const raw = JSON.parse(readFileSync(join(tmp, 'ocgo-usage.json'), 'utf8')) as Record<
-      string,
-      unknown
-    >
-    expect(raw.apiKey).toBe('oc_sk_keep')
-    expect(raw.baseUrl).toBe('https://keep.example')
   })
 })

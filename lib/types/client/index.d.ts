@@ -4,9 +4,10 @@
  * selector) and reads the host's same-origin `/api/ocgo-usage` JSON endpoints:
  * poll the host snapshot (every 10 s),
  * refresh on demand. The chip shows the three usage windows (rolling 5h /
- * weekly / monthly) in a compact form; while the host reports no usable data
- * (missing API key, rejected key, or provider failure) it renders a compact
- * `<err:code>` state whose click opens the API-key editor.
+ * weekly / monthly) in a compact form and opens a detached native-style
+ * overview. A missing or rejected key turns the chip into `API Key 未设置`
+ * and its click jumps straight to DSH Settings → Models; there is no in-chip
+ * key editor.
  *
  * Provider visibility is decided CLIENT-side from the live composer model
  * directory (`ctx.modelDirectories.directoryFor(sessionId).store`) — the same
@@ -43,6 +44,8 @@ export interface OcgoInjected {
     provider(): string | undefined;
     /** Subscribe to provider changes (model switches, catalog/credential updates). */
     subscribeProvider(listener: () => void): () => void;
+    /** Open DSH Settings on the Models section where opencode-go's key lives. */
+    openModelsSettings(): void;
 }
 /**
  * Register the usage chip into the composer tool row next to the model selector.

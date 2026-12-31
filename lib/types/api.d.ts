@@ -9,9 +9,9 @@
  *              weekly:  { status, percent, resetsAt },
  *              monthly: { status, percent, resetsAt } } }
  *
- * The key comes from the service (manual override first, then DSH
- * credentials); this module only performs the HTTP read and normalizes the
- * payload into {@link NormalizedUsage}.
+ * The key comes from the service (DSH credentials for opencode-go); this
+ * module only performs the HTTP read and normalizes the payload into
+ * {@link NormalizedUsage}.
  * @module @koco-co/dsh-ocgo-usage/api
  */
 import type { NormalizedUsage, OcgoConfig } from './types.ts';

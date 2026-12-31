@@ -30,8 +30,8 @@ export async function resolveStoredApiKey(ctx: Context): Promise<string | undefi
     const value = resolved?.value.trim()
     if (value !== undefined && value.length > 0) return value
   } catch {
-    // A missing/unreadable credential is not an error: the manual override or
-    // the UI error state takes over.
+    // A missing/unreadable credential is not an error: the UI shows the
+    // "API Key 未设置" state with a jump to the model settings.
   }
   const ambient = process.env[OPENCODE_GO_API_KEY_REF]?.trim()
   return ambient !== undefined && ambient.length > 0 ? ambient : undefined

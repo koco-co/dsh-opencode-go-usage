@@ -1,9 +1,8 @@
 /**
  * @koco-co/dsh-ocgo-usage HTTP routes — the browser half talks to the host through
- * plain same-origin JSON endpoints (`/api/ocgo-usage`, `/api/ocgo-usage/refresh`
- * and the API-key editor `/api/ocgo-usage/config`), which the host answers from
- * the cached OpenCode Go usage read. The client never sees the full key — the
- * editor serves masked tails and validates a new key before writing it.
+ * plain same-origin JSON endpoints (`/api/ocgo-usage`, `/api/ocgo-usage/refresh`),
+ * which the host answers from the cached OpenCode Go usage read. The API key
+ * never reaches the browser.
  * @module @koco-co/dsh-ocgo-usage/routes
  */
 import type { WebRoute } from '@deepseek-ai/dsh-host-webserver';

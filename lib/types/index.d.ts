@@ -5,18 +5,17 @@
  * windows (rolling 5h / weekly / monthly) through the same-origin
  * `/api/ocgo-usage` JSON endpoints. The API key is resolved automatically from
  * the DSH-stored `OPENCODE_GO_API_KEY` credential (the key configured for the
- * built-in opencode-go model provider); a manual override written from the
- * chip's Set panel takes precedence.
+ * built-in opencode-go model provider).
  * @module @koco-co/dsh-ocgo-usage
  */
 import { Context } from '@deepseek-ai/cordis';
 import { type OcgoUsageConfig } from './service.ts';
 export { OcgoUsageService } from './service.ts';
-export type { ApiKeyState, OcgoUsageConfig, OcgoUsageServiceOptions } from './service.ts';
+export type { OcgoUsageConfig, OcgoUsageServiceOptions } from './service.ts';
 export type { OcgoUsageView } from './service.ts';
 export { OCGO_API_PREFIX, makeOcgoRoutes } from './routes.ts';
-export { loadConfig, maskSecret, configFilePath } from './config.ts';
-export type { ApiKeySource, MaskedConfigView, MaskedSecret, NormalizedUsage, OcgoConfig, UsageWindow, UsageWindowKind, UsageStatus, } from './types.ts';
+export { loadConfig, configFilePath } from './config.ts';
+export type { NormalizedUsage, OcgoConfig, UsageWindow, UsageWindowKind, UsageStatus, } from './types.ts';
 export { resolveStoredApiKey, OPENCODE_GO_API_KEY_REF } from './credentials.ts';
 export { fetchUsage, fetchViaApiKey, fromUsagePayload, UsageError, USAGE_PATH } from './api.ts';
 /** Stable cordis plugin name (matches cordis.patch.yml insert id). */

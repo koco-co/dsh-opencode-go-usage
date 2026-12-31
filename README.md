@@ -14,41 +14,48 @@ reset countdown for the three usage windows (rolling 5-hour / weekly / monthly),
 severity, so a window running out is visible before requests get rate-limited.
 
 ```
-OpenCode Go: 5h 7% · wk 2% · mo 1% · upd 20:15
+GO 5h 7% · wk 2% · mo 1% ⌄
 ```
 
 ## Screenshot
 
-![The OpenCode Go chip in the composer tool row, with the usage popup open above it](docs/screenshot.png)
+![The OpenCode Go usage chip in the composer, with the detached usage panel open above it](docs/screenshot.png)
 
 ## Features
 
-- **Three windows** — rolling 5-hour, weekly, and monthly percent with reset countdowns.
+- **Three windows at a glance** — rolling 5-hour, weekly, and monthly percentages are shown inline
+  in the chip, each separated by `·`.
+- **Native-style usage panel** — click the chip to open a detached 280 px card above the composer.
+  It follows the native model menu: 12 px corners, translucent host surface, elevation shadow, and
+  an above-then-below flip when space is tight. Each row shows the full period name on the left and
+  the percentage plus reset countdown on the right, with a 3 px used-percentage bar underneath in
+  the window's green / orange / red state colour. There is no settings button, input, or key editor.
+- **Theme-aware** — the chip, panel and GO mark use DSH semantic tokens and follow light and dark
+  themes automatically.
+- **Footer status** — a refresh icon button re-queries immediately, and `更新于 HH:MM` (the last
+  successful update time) sits beside it.
 - **Per-window thresholds** — each window turns amber and then red at its own warn/critical
   percentage; a rate-limited window is always red. The rolling window warns earliest, the monthly
   window latest.
-- **Data freshness** — `upd HH:MM` shows when the last successful fetch happened.
-- **Light polling** — the chip polls every 10 s (and immediately when the tab becomes visible); the
-  host caches the provider result for 300 s (configurable) and backs off for 60 s after a failure, so
-  opencode.ai is not hammered.
+- **Data freshness** — successful refreshes keep the last snapshot on screen; a failed refresh
+  shows `刷新失败` briefly while the previous percentages remain visible.
+- **Light polling** — the chip polls every 10 s while visible (and immediately when the tab becomes
+  visible again); the host caches the provider result for 300 s (configurable) and backs off for
+  60 s after a failure, so opencode.ai is not hammered.
 - **Provider-aware** — visible only while the session's current model uses the `opencode-go`
-  provider. Visibility follows the composer model directory (subscribed to, so a model switch hides
-  or restores the chip immediately; a fresh session already shows it because the shared model
-  catalog default applies before the first message).
-- **Reads the key DSH already has** — resolves the `OPENCODE_GO_API_KEY` credential DSH stores for
-  the `opencode-go` provider; no cookie, workspace id, or extra configuration is required.
-- **Optional manual override** — the chip's **Set** panel accepts another API key. The key is
-  validated with a real usage request before it is saved, and a rejected key is never written. A
-  manual key takes precedence over the automatic one.
-- **Graceful errors** — a missing key shows `<err:noconfig>`, a rejected key `<err:unauthorized>`,
-  an HTTP failure `<err:httpXXX>`; clicking the failing chip opens the Set panel directly.
-- **The key never reaches the browser** — the page only talks to same-origin `/api/ocgo-usage`
-  endpoints; the automatic key stays on the host, and the Set panel only ever sees `••••` plus the
-  last four characters.
+  provider. Visibility follows the composer model directory, so a model switch hides or restores
+  the chip immediately; a fresh session already shows it before the first message.
+- **Uses DSH's key only** — resolves the `OPENCODE_GO_API_KEY` credential DSH stores for the
+  `opencode-go` provider. The plugin has no manual key override, does not write credentials, and
+  does not need a cookie or workspace id.
+- **Clear key states** — if the key is missing or rejected, the chip becomes `API Key 未设置`;
+  clicking it opens **Settings → Models**, where the opencode-go credential is configured. A
+  transient failure without data shows `查询失败` and retries on click.
 
 ## Requirements
 
-- DeepSeek Harness `^0.4.0-rc.1`, web profile (use `1.1.0` or newer; `1.0.1` is for DSH `0.2.x`).
+- DeepSeek Harness `^0.4.0-rc.2`, web profile (use `1.2.0` or newer; `1.1.0` targets DSH
+  `0.4.0-rc.1`, and `1.0.1` is for DSH `0.2.x`).
 - The `opencode-go` model provider configured in DSH with an API key (Settings → Models →
   `opencode-go`).
 - pnpm available on `PATH` when installing from the CLI (`dsh plugin` forwards to pnpm).
@@ -92,50 +99,44 @@ tool row next to the model selector.
 
 ## Usage
 
-Click the chip to expand the detail panel: each window shows its full name, percentage, and reset
-countdown. The footer offers **Set**, **Refresh**, and the last update time.
-
 - The chip renders only when the session's current model uses `opencode-go`; switching the model
   hides or restores it immediately.
-- If the key is missing or rejected, the chip renders an error state; click it to open the Set panel.
+- Click the chip to open the detached usage panel. Each row shows the full window name, percentage,
+  remaining time until reset, and a used-percentage bar. Click the chip again, click outside, or
+  press Esc to close it.
+- Use the refresh button in the footer to fetch immediately. `更新于 HH:MM` is the time of the last
+  successful fetch. If that refresh fails, the previous usage stays visible and `刷新失败` appears
+  briefly.
+- If the key is missing or rejected, the chip shows `API Key 未设置`; click it to open **Settings →
+  Models**.
 - Turn the plugin off by setting `enabled: false` on its config row in the profile's
   `cordis.patch.yml` (advanced).
 
 ## Configuration
 
-### Automatic key (default, no configuration)
+### API key
 
-On every query the host resolves `OPENCODE_GO_API_KEY` through DSH's `credentials` service — the
-same key you configured for the `opencode-go` provider. Once that provider is configured, the chip
-shows real usage with no further setup.
+No plugin-side key setup is needed. On every query the host resolves `OPENCODE_GO_API_KEY` through
+DSH's `credentials` service — the same key you configured for the `opencode-go` provider. Missing
+or rejected keys are handled by pointing you to DSH Settings → Models.
 
-### Manual override (optional)
+Earlier versions offered a manual override stored in `$DSH_HOME/ocgo-usage.json`. That override is
+no longer read, and the plugin no longer writes credentials or exposes any `/api/ocgo-usage/config`
+endpoint. If an old file contains an `apiKey`, it is ignored and can be deleted.
 
-Click the chip → **Set** → enter another API key → **Save** (or click outside / press Esc). The host
-validates the key with a real usage request first:
+### Optional tuning
 
-- a valid key is written to `$DSH_HOME/ocgo-usage.json` and takes effect immediately;
-- a rejected key (401/403) shows the error inside the panel and does **not** overwrite the existing
-  configuration.
-
-**Clear manual key** removes the override and returns to the automatic DSH key.
-
-### Config file
-
-`$DSH_HOME/ocgo-usage.json` (default `~/.dsh/ocgo-usage.json`), holds only the manual override:
+The same `$DSH_HOME/ocgo-usage.json` file may hold non-secret tuning values:
 
 ```jsonc
 {
-  "apiKey": "oc_sk_...",
+  "baseUrl": "https://opencode.ai",
+  "cacheTTL": 300,
+  "timeoutMs": 10000,
 }
 ```
 
-The file is written with `0600` permissions.
-
-**Precedence:** manual override (config file) > DSH `OPENCODE_GO_API_KEY` credential > none (the chip
-shows `noconfig`).
-
-### Optional environment overrides
+They can also be overridden with environment variables:
 
 | Variable                 | Default               | Description                               |
 | ------------------------ | --------------------- | ----------------------------------------- |
@@ -146,27 +147,25 @@ shows `noconfig`).
 ## How it works
 
 - **Host half** (`src/index.ts`, `src/service.ts`, `src/credentials.ts`, `src/api.ts`,
-  `src/routes.ts`) resolves the DSH credential or the manual key, calls
+  `src/routes.ts`) resolves DSH's `opencode-go` credential, calls
   `GET https://opencode.ai/zen/go/v1/usage` with `Authorization: Bearer`, normalizes
   `usage.rolling / weekly / monthly` from `{ percent, resetsAt, status }` to
   `{ percent, resetInSec, status }`, and caches the result. It serves the browser through the
-  same-origin JSON endpoints `/api/ocgo-usage`, `/api/ocgo-usage/refresh`, and
-  `/api/ocgo-usage/config`.
+  same-origin JSON endpoints `/api/ocgo-usage` and `/api/ocgo-usage/refresh`.
 - **Browser half** (`src/client/`) registers the chip in the `conversation.input.right` slot, polls
   the host endpoints every 10 s, colours the three windows by severity, and decides visibility from
-  the subscribed composer model directory (catalog-default aware).
-
-The browser never sees the full key; fetching and normalization happen entirely on the host.
+  the subscribed composer model directory (catalog-default aware). The usage panel is rendered in
+  a document portal so the composer's overflow cannot clip it, and is positioned against the chip's
+  live viewport rect.
+- The browser never sees the full key; fetching and normalization happen entirely on the host.
 
 ## Security
 
-- The API key is stored by DSH's credentials service; the plugin reads it per query through
+- The API key is stored only by DSH's credentials service; the plugin reads it per query through
   `ctx.credentials.resolve()`, never logs it, and never puts it into error messages.
-- A manual override is written to `$DSH_HOME/ocgo-usage.json` with `chmod 600`; the browser only sees
-  a masked tail.
-- Saving a manual key requires one real usage request first, so a typo is not persisted.
-- The config write endpoint requires `application/json`, which forces a CORS preflight for
-  cross-origin pages.
+- The plugin stores no keys and exposes no key-writing endpoint. A legacy `apiKey` in the config
+  file is ignored.
+- Usage data reaches the browser only through same-origin host endpoints.
 
 ## Development
 
@@ -189,7 +188,7 @@ of the official DSH `packages/client/tsdown.client.ts`; it emits the
 
 ## Compatibility
 
-- DeepSeek Harness `^0.4.0-rc.1`.
+- DeepSeek Harness `^0.4.0-rc.2`.
 - Node.js `^24.22.3 || >=26.13.1` for building from source.
 
 ## License

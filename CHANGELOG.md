@@ -5,6 +5,44 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-31
+
+### Changed
+
+- Upgraded for DeepSeek Harness `0.4.0-rc.2` (`engines.dsh`, host/web dependency
+  versions and peer range now target `0.4.0-rc.2`, with client locale and
+  settings types imported from the DSH `0.4.x` `/client` entrypoints).
+- Restyled the composer chip to match the native model-selector trigger, and
+  replaced the in-card usage popover with a detached 280 px overview panel:
+  portal-rendered, upright over the chip and flipping below when space is tight,
+  using the host's translucent menu material, 12 px radius, elevation shadow and
+  spacing. Rows show full window names with percentage, reset countdown and a
+  3 px used-percentage bar; the footer has a refresh icon button and `更新于 HH:MM`.
+  The GO mark follows the active theme through DSH label tokens.
+- Removed the manual API-key override, key editor and `/api/ocgo-usage/config`
+  write endpoint. The plugin reads only the `opencode-go` credential managed by
+  DSH; a missing or rejected key now shows `API Key 未设置` and clicking the chip
+  opens DSH Settings → Models. Legacy `apiKey` values in the config file are
+  ignored.
+- Temporary read failures are now human-readable: no-data failures show
+  `查询失败`, while a failed refresh keeps the previous usage visible and flashes
+  `刷新失败` briefly.
+
+### Added
+
+- Updated service, config and route tests for the DSH-only credential path and
+  removal of the config write endpoint.
+- Keyboard and pointer dismissal for the panel (outside click / Escape, focus
+  returned to the chip), viewport clamping and live repositioning.
+
+### Fixed
+
+- The usage panel is no longer clipped by the composer's overflow and stays
+  above the chip when toggled.
+- Re-evaluating a rebuilt client bundle in a live page now updates its existing
+  `data-plugin-css` stylesheet instead of keeping stale hashed class rules.
+- Provider switches close an open panel and immediately stop polling.
+
 ## [1.1.0] - 2026-12-29
 
 ### Changed
@@ -99,6 +137,7 @@ layout and prepared for npm publication and dsh-market listing.
 - Initial public version: OpenCode Go usage in the DeepSeek Harness composer (rolling, weekly, and
   monthly windows with reset countdowns).
 
+[1.2.0]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.1.0...v1.2.0
 [1.0.1]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.0.0...v1.0.1
 [1.1.0]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.0.1...v1.1.0
 [1.0.0]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v0.2.3...v1.0.0
