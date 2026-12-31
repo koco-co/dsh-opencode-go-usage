@@ -7,6 +7,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-31
+
+### Fixed
+
+- Published tarballs now include the README screenshot assets referenced by both READMEs, so
+  npm-installed users can see both quota-mode images on the DSH plugin Overview. The packaging
+  check now verifies that every local image referenced by a README is present in the tarball.
+
 ## [1.4.0] - 2026-12-31
 
 ### Added
@@ -191,7 +199,8 @@ layout and prepared for npm publication and dsh-market listing.
 - Initial public version: OpenCode Go usage in the DeepSeek Harness composer (rolling, weekly, and
   monthly windows with reset countdowns).
 
-[Unreleased]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.4.1...HEAD
+[1.4.1]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.1.0...v1.2.0
