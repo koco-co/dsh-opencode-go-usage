@@ -87,19 +87,7 @@
   transform: rotate(180deg);
 }
 
-/* Semantic palette; thresholds live in Window thresholds code. */
-.segOk {
-  color: var(--dsw-alias-state-success-primary, #46784e);
-}
-
-.segWarn {
-  color: var(--dsw-alias-state-warn-primary, #a3681f);
-}
-
-.segCrit {
-  color: var(--dsw-alias-state-error-primary, #a63f3f);
-  font-weight: 600;
-}
+/* Segment colours are set inline from the shared usage ramp (see ramp.ts). */
 
 .chipRefreshFailed {
   color: var(--dsw-alias-state-error-primary, #a63f3f);
@@ -120,8 +108,9 @@
   z-index: 1100;
   display: flex;
   flex-direction: column;
-  width: 280px;
-  max-width: calc(100vw - 24px);
+  width: fit-content;
+  min-width: min(240px, calc(100vw - 24px));
+  max-width: min(420px, calc(100vw - 24px));
   padding: 4px;
   overflow: hidden;
   border: 0;
@@ -179,13 +168,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 26px;
-  padding: 4px 8px 2px;
+  min-height: 28px;
+  padding: 4px 8px 0;
 }
 
 .track {
   height: 3px;
-  margin: 0 8px 8px;
+  margin: 2px 8px 4px;
   overflow: hidden;
   border-radius: 999px;
   background: var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.08));
@@ -194,7 +183,6 @@
 .fill {
   height: 100%;
   border-radius: inherit;
-  background: currentColor;
   transition: width 0.2s ease;
 }
 
@@ -216,7 +204,7 @@
 .percent {
   font-size: 13px;
   line-height: 20px;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .reset {
@@ -230,8 +218,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 28px;
-  padding: 4px 2px 0 8px;
+  min-height: 34px;
+  padding: 0 4px 0 8px;
   border-top: 0.5px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.08));
 }
 

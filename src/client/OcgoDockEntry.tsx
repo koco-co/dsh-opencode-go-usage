@@ -26,6 +26,8 @@ import {
   type ReactElement,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { isDarkTheme, rampColor } from './ramp.ts'
+import type { RampColor } from './ramp.ts'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { isOpenCodeGo } from '../provider.ts'
 import type { OcgoUsageView, UsageWindow, UsageWindowKind } from '../types.ts'
@@ -39,7 +41,8 @@ const POLL_MS = 10_000
 const REFRESH_FAILED_MS = 3_000
 
 /** Geometry of the detached usage panel, matching the native model menu. */
-const PANEL_WIDTH = 280
+const PANEL_MIN_WIDTH = 240
+const PANEL_MAX_WIDTH = 420
 const PANEL_MAX_HEIGHT = 360
 const PANEL_GAP = 8
 const VIEWPORT_MARGIN = 12
@@ -56,18 +59,6 @@ const WINDOW_TITLE_KEYS: Record<UsageWindowKind, OcgoKey> = {
   rolling: 'ocgo.rolling',
   weekly: 'ocgo.weekly',
   monthly: 'ocgo.monthly',
-}
-
-/**
- * Per-window warn/critical thresholds. The rolling 5h window recovers fastest,
- * so it turns orange/red earliest; the monthly window recovers slowest and
- * warns later. Below `warn` = green, `warn`–`critical` = orange, at/above
- * `critical` (or rate-limited) = red.
- */
-export const WINDOW_THRESHOLDS: Record<UsageWindowKind, { warn: number; critical: number }> = {
-  rolling: { warn: 50, critical: 80 },
-  weekly: { warn: 65, critical: 85 },
-  monthly: { warn: 80, critical: 90 },
 }
 
 /** Same-origin JSON fetch helper; surfaces the host's JSON error message. */
@@ -140,12 +131,22 @@ function formatClock(epochMs: number): string {
   return `${hh}:${mm}`
 }
 
-/** The colour class of one window: green / orange / red. */
-function severityClass(window: UsageWindow): string {
-  const { warn, critical } = WINDOW_THRESHOLDS[window.kind]
-  if (window.status === 'rate-limited' || window.percent >= critical) return css.segCrit
-  if (window.percent >= warn) return css.segWarn
-  return css.segOk
+/** Observe the host's dark-theme body marker so ramp colours follow theme switches. */
+function useDarkTheme(): boolean {
+  const [dark, setDark] = useState(isDarkTheme)
+  useEffect(() => {
+    const sync = (): void => setDark(isDarkTheme())
+    sync()
+    const observer = new MutationObserver(sync)
+    observer.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] })
+    return () => observer.disconnect()
+  }, [])
+  return dark
+}
+
+/** Ramp colours of one window; rate-limited windows pin to the ramp end. */
+function windowColor(window: UsageWindow, dark: boolean): RampColor {
+  return rampColor(window.percent, dark, window.status === 'rate-limited')
 }
 
 /** The official OpenCode Go logo mark, inlined and themed via DSH label tokens. */
@@ -169,12 +170,12 @@ function OcgoLogo(): ReactElement {
 }
 
 /** Render one window segment: compact `· 5h 23%`. */
-function WindowSegment(props: { window: UsageWindow; sep: string }): ReactElement {
-  const { window, sep } = props
+function WindowSegment(props: { window: UsageWindow; sep: string; dark: boolean }): ReactElement {
+  const { window, sep, dark } = props
   return (
     <span className={css.seg}>
       <span className={css.segSep}>{sep}</span>
-      <span className={severityClass(window)}>
+      <span style={{ color: windowColor(window, dark).ink }}>
         {WINDOW_LABELS[window.kind]} {window.percent}%
       </span>
     </span>
@@ -233,6 +234,7 @@ export function OcgoDockEntry(props: OcgoDockEntryProps): ReactElement | null {
   const [showRefreshFailed, setShowRefreshFailed] = useState(false)
   const [open, setOpen] = useState(false)
   const panelId = useId()
+  const dark = useDarkTheme()
 
   const wrapRef = useRef<HTMLSpanElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -448,6 +450,7 @@ export function OcgoDockEntry(props: OcgoDockEntryProps): ReactElement | null {
       // side with the most room (preferring above, like the native menu) and
       // clamp the card into the viewport.
       menu.style.maxHeight = 'none'
+      menu.style.width = ''
       const naturalHeight = menu.offsetHeight
       const aboveMax = Math.min(
         PANEL_MAX_HEIGHT,
@@ -463,7 +466,10 @@ export function OcgoDockEntry(props: OcgoDockEntryProps): ReactElement | null {
         fitsAbove || (!fitsBelow && aboveMax >= belowMax) ? 'top' : 'bottom'
       const maxHeight = Math.max(0, side === 'top' ? aboveMax : belowMax)
       const height = Math.min(naturalHeight, maxHeight, Math.max(0, vh - VIEWPORT_MARGIN * 2))
-      const width = Math.min(PANEL_WIDTH, Math.max(0, vw - VIEWPORT_MARGIN * 2))
+      const width = Math.min(
+        Math.min(PANEL_MAX_WIDTH, Math.max(PANEL_MIN_WIDTH, menu.offsetWidth)),
+        Math.max(0, vw - VIEWPORT_MARGIN * 2),
+      )
 
       const left = Math.min(
         Math.max(rect.right - width, VIEWPORT_MARGIN),
@@ -608,7 +614,7 @@ export function OcgoDockEntry(props: OcgoDockEntryProps): ReactElement | null {
       >
         <OcgoLogo />
         {windows.map((window) => (
-          <WindowSegment key={window.kind} window={window} sep={sep} />
+          <WindowSegment key={window.kind} window={window} sep={sep} dark={dark} />
         ))}
         {showRefreshFailed && !open && (
           <span className={css.chipRefreshFailed} data-testid="ocgo-chip-refresh-failed">
@@ -660,7 +666,10 @@ export function OcgoDockEntry(props: OcgoDockEntryProps): ReactElement | null {
                         <div className={css.row}>
                           <span className={css.rowLabel}>{title}</span>
                           <span className={css.rowValue}>
-                            <span className={`${css.percent} ${severityClass(window)}`}>
+                            <span
+                              className={css.percent}
+                              style={{ color: windowColor(window, dark).ink }}
+                            >
                               {window.percent}%
                             </span>
                             <span className={css.reset}>
@@ -677,8 +686,11 @@ export function OcgoDockEntry(props: OcgoDockEntryProps): ReactElement | null {
                           aria-valuenow={percent}
                         >
                           <div
-                            className={`${css.fill} ${severityClass(window)}`}
-                            style={{ width: `${percent}%` }}
+                            className={css.fill}
+                            style={{
+                              width: `${percent}%`,
+                              background: windowColor(window, dark).graphic,
+                            }}
                           />
                         </div>
                       </div>

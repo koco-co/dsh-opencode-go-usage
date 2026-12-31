@@ -16,17 +16,6 @@
  */
 import { type ReactElement } from 'react';
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client';
-import type { UsageWindowKind } from '../types.ts';
-/**
- * Per-window warn/critical thresholds. The rolling 5h window recovers fastest,
- * so it turns orange/red earliest; the monthly window recovers slowest and
- * warns later. Below `warn` = green, `warn`–`critical` = orange, at/above
- * `critical` (or rate-limited) = red.
- */
-export declare const WINDOW_THRESHOLDS: Record<UsageWindowKind, {
-    warn: number;
-    critical: number;
-}>;
 /** Composed props of the dock entry (runtime + locale + injected session/provider face). */
 export type OcgoDockEntryProps = PropsRuntime<'conversation.input.right'> & PropsLocale<'ocgo'> & {
     dockSessionId?: string | undefined;

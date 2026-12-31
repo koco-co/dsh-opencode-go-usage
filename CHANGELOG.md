@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Usage colours now reuse the dsh-claude-style context-occupancy ramp: green →
+  orange → red stops at 40 / 62 / 80 %, OKLCH blending, separate light/dark
+  stop sets (following the host's `data-ds-dark-theme`) and contrast-safe text
+  ink. The per-window warn/critical thresholds are gone; rate-limited windows
+  pin to the red end.
+- Usage panel now follows the native model menu: fit-content width (240–420 px),
+  regular-weight text through label tokens, and a 34 px footer row.
+
 ## [1.2.0] - 2026-12-31
 
 ### Changed
