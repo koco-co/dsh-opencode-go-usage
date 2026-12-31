@@ -7,6 +7,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-31
+
+### Added
+
+- Usage panel footer icon button to switch between used (default) and remaining quota.
+  The percentage, bar length and the chip's `5h / wk / mo` numbers follow the choice; colours
+  always follow the used percentage and a rate-limited window shows 0 % remaining. The
+  preference is kept per device in `localStorage` and synced across tabs.
+
+### Changed
+
+- The English and Chinese READMEs now document the footer switch and show both the used (default)
+  and remaining modes. `screenshots.json` lists both images, the package and marketplace
+  descriptions mention the switch, and the 256 px marketplace icon is restored.
+
 ## [1.3.0] - 2026-12-31
 
 ### Changed
@@ -176,7 +191,8 @@ layout and prepared for npm publication and dsh-market listing.
 - Initial public version: OpenCode Go usage in the DeepSeek Harness composer (rolling, weekly, and
   monthly windows with reset countdowns).
 
-[Unreleased]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/koco-co/dsh-opencode-go-usage/compare/v1.0.1...v1.1.0

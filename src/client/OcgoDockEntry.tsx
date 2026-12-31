@@ -26,6 +26,14 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { isDarkTheme, rampColor } from './ramp.ts'
+import {
+  VIEW_MODE_STORAGE_KEY,
+  displayPercent,
+  otherViewMode,
+  readViewMode,
+  writeViewMode,
+} from './view-mode.ts'
+import type { UsageViewMode } from './view-mode.ts'
 import type { RampColor } from './ramp.ts'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { isOpenCodeGo } from '../provider.ts'
@@ -87,6 +95,31 @@ function useDarkTheme(): boolean {
   return dark
 }
 
+/** The used/remaining preference, persisted per device and synced across tabs. */
+function useViewMode(): [UsageViewMode, () => void] {
+  const [mode, setMode] = useState<UsageViewMode>(readViewMode)
+  useEffect(() => {
+    const onStorage = (event: StorageEvent): void => {
+      if (event.key === null || event.key === VIEW_MODE_STORAGE_KEY) setMode(readViewMode())
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
+  const toggle = useCallback(() => {
+    setMode((current) => {
+      const next = otherViewMode(current)
+      writeViewMode(next)
+      return next
+    })
+  }, [])
+  return [mode, toggle]
+}
+
+/** The percentage shown for a window in the active mode. */
+function shownPercent(window: UsageWindow, mode: UsageViewMode): number {
+  return displayPercent(window.percent, mode, window.status === 'rate-limited')
+}
+
 /** Ramp colours of one window; rate-limited windows pin to the ramp end. */
 function windowColor(window: UsageWindow, dark: boolean): RampColor {
   return rampColor(window.percent, dark, window.status === 'rate-limited')
@@ -113,15 +146,46 @@ function OcgoLogo(): ReactElement {
 }
 
 /** Render one window segment: compact `· 5h 23%`. */
-function WindowSegment(props: { window: UsageWindow; sep: string; dark: boolean }): ReactElement {
-  const { window, sep, dark } = props
+function WindowSegment(props: {
+  window: UsageWindow
+  sep: string
+  dark: boolean
+  mode: UsageViewMode
+}): ReactElement {
+  const { window, sep, dark, mode } = props
   return (
     <span className={css.seg}>
       <span className={css.segSep}>{sep}</span>
       <span style={{ color: windowColor(window, dark).ink }}>
-        {WINDOW_LABELS[window.kind]} {window.percent}%
+        {WINDOW_LABELS[window.kind]} {shownPercent(window, mode)}%
       </span>
     </span>
+  )
+}
+
+/** Arc icon: filled = showing used quota, outlined = showing remaining. */
+function ViewModeIcon(props: { mode: UsageViewMode }): ReactElement {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <circle cx="8" cy="8" r="6.2" stroke="currentColor" strokeWidth="1.2" />
+      {props.mode === 'used' ? (
+        <path d="M8 1.8A6.2 6.2 0 0 1 8 14.2Z" fill="currentColor" />
+      ) : (
+        <path
+          d="M8 1.8A6.2 6.2 0 0 0 8 14.2"
+          stroke="currentColor"
+          strokeWidth="1.2"
+          strokeLinecap="round"
+        />
+      )}
+    </svg>
   )
 }
 
@@ -178,6 +242,8 @@ export function OcgoDockEntry(props: OcgoDockEntryProps): ReactElement | null {
   const [open, setOpen] = useState(false)
   const panelId = useId()
   const dark = useDarkTheme()
+  const [mode, toggleMode] = useViewMode()
+  const toggleLabel = t(mode === 'used' ? 'ocgo.showRemaining' : 'ocgo.showUsed')
 
   const wrapRef = useRef<HTMLSpanElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -481,7 +547,7 @@ export function OcgoDockEntry(props: OcgoDockEntryProps): ReactElement | null {
       >
         <OcgoLogo />
         {windows.map((window) => (
-          <WindowSegment key={window.kind} window={window} sep={sep} dark={dark} />
+          <WindowSegment key={window.kind} window={window} sep={sep} dark={dark} mode={mode} />
         ))}
         {showRefreshFailed && !open && (
           <span className={css.chipRefreshFailed} data-testid="ocgo-chip-refresh-failed">
@@ -522,7 +588,7 @@ export function OcgoDockEntry(props: OcgoDockEntryProps): ReactElement | null {
               <div className={css.content}>
                 <div className={css.rows}>
                   {windows.map((window) => {
-                    const percent = Math.max(0, Math.min(100, window.percent))
+                    const percent = shownPercent(window, mode)
                     const title = t(WINDOW_TITLE_KEYS[window.kind])
                     return (
                       <div
@@ -537,7 +603,7 @@ export function OcgoDockEntry(props: OcgoDockEntryProps): ReactElement | null {
                               className={css.percent}
                               style={{ color: windowColor(window, dark).ink }}
                             >
-                              {window.percent}%
+                              {percent}%
                             </span>
                             <span className={css.reset}>
                               {t('ocgo.resetsIn', { duration: formatDuration(window.resetInSec) })}
@@ -565,6 +631,17 @@ export function OcgoDockEntry(props: OcgoDockEntryProps): ReactElement | null {
                   })}
                 </div>
                 <div className={css.foot}>
+                  <button
+                    type="button"
+                    className={css.iconButton}
+                    onClick={toggleMode}
+                    aria-label={toggleLabel}
+                    aria-pressed={mode === 'remaining'}
+                    title={toggleLabel}
+                    data-testid="ocgo-view-toggle"
+                  >
+                    <ViewModeIcon mode={mode} />
+                  </button>
                   <span className={css.feedback} aria-live="polite">
                     {showRefreshFailed && (
                       <span data-testid="ocgo-refresh-failed">{t('ocgo.refreshFailed')}</span>

@@ -21,6 +21,8 @@ export declare const zh: {
     readonly 'ocgo.errorFetch': "网络请求失败，请检查连接";
     readonly 'ocgo.errorHttp': "请求失败（HTTP {status}）";
     readonly 'ocgo.refresh': "刷新用量";
+    readonly 'ocgo.showRemaining': "切换为显示剩余额度";
+    readonly 'ocgo.showUsed': "切换为显示已用额度";
     readonly 'ocgo.refreshFailed': "刷新失败";
     readonly 'ocgo.fetchedAt': "更新于 {time}";
     readonly 'ocgo.rolling': "5h 滚动";
@@ -49,6 +51,8 @@ export declare const en: {
     readonly 'ocgo.errorFetch': "Network request failed. Check your connection";
     readonly 'ocgo.errorHttp': "Request failed (HTTP {status})";
     readonly 'ocgo.refresh': "Refresh usage";
+    readonly 'ocgo.showRemaining': "Show remaining quota";
+    readonly 'ocgo.showUsed': "Show used quota";
     readonly 'ocgo.refreshFailed': "Refresh failed";
     readonly 'ocgo.fetchedAt': "Updated {time}";
     readonly 'ocgo.rolling': "5h rolling";

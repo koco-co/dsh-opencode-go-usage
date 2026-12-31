@@ -1,7 +1,7 @@
 {
   "name": "@koco-co/dsh-ocgo-usage",
-  "version": "1.3.0",
-  "description": "OpenCode Go subscription usage in the DeepSeek Harness composer: rolling 5-hour, weekly and monthly windows with reset countdowns.",
+  "version": "1.4.0",
+  "description": "OpenCode Go subscription usage in the DeepSeek Harness composer: rolling 5-hour, weekly and monthly windows with reset countdowns and a used / remaining quota switch.",
   "type": "module",
   "packageManager": "pnpm@11.7.0",
   "engines": {
