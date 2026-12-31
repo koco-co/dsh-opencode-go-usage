@@ -44,7 +44,20 @@ try {
   process.exit(1)
 }
 
-const [pack] = JSON.parse(output)
+let pack
+try {
+  pack = JSON.parse(output)[0]
+} catch (error) {
+  console.error('npm pack --dry-run did not produce valid JSON')
+  console.error(error instanceof Error ? error.message : String(error))
+  process.exit(1)
+}
+
+if (!pack || !Array.isArray(pack.files)) {
+  console.error('npm pack --dry-run did not return a package manifest')
+  process.exit(1)
+}
+
 const files = new Set(pack.files.map((file) => file.path))
 
 const missing = REQUIRED.filter((path) => !files.has(path))

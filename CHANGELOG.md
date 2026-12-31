@@ -16,6 +16,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   pin to the red end.
 - Usage panel now follows the native model menu: fit-content width (240–420 px),
   regular-weight text through label tokens, and a 34 px footer row.
+- CI now enforces `pnpm format:check` and pins GitHub Actions to immutable
+  commit SHAs; Dependabot tracks npm and Action updates with cooldown periods.
+- `vitest` and `@vitest/coverage-v8` are pinned to the same version.
 
 ### Added
 
@@ -26,6 +29,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Version links now point at existing releases, and historical untagged entries no
   longer expose broken compare links.
+- The generated client bundle no longer embeds the builder's absolute path in CSS
+  module metadata.
 
 ## [1.2.0] - 2026-12-31
 
