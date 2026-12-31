@@ -15,6 +15,13 @@ export const zh = {
   'ocgo.unauthorizedTooltip': 'API Key 无效，请在 DSH 设置 → 模型中检查 opencode-go API Key',
   'ocgo.error': '查询失败',
   'ocgo.errorWithMessage': '查询失败：{message}',
+  'ocgo.errorDisabled': '用量插件已停用',
+  'ocgo.errorNotFound': '用量接口不存在（HTTP 404）',
+  'ocgo.errorRateLimited': '用量查询被限流，请稍后重试',
+  'ocgo.errorTimeout': '请求超时，请稍后重试',
+  'ocgo.errorInvalid': '用量响应格式无效',
+  'ocgo.errorFetch': '网络请求失败，请检查连接',
+  'ocgo.errorHttp': '请求失败（HTTP {status}）',
   'ocgo.refresh': '刷新用量',
   'ocgo.refreshFailed': '刷新失败',
   'ocgo.fetchedAt': '更新于 {time}',
@@ -38,6 +45,13 @@ export const en = {
     'The API key was rejected. Check the opencode-go key in DSH Settings → Models',
   'ocgo.error': 'Query failed',
   'ocgo.errorWithMessage': 'Query failed: {message}',
+  'ocgo.errorDisabled': 'Usage plugin is disabled',
+  'ocgo.errorNotFound': 'Usage endpoint not found (HTTP 404)',
+  'ocgo.errorRateLimited': 'Usage query was rate-limited. Try again later',
+  'ocgo.errorTimeout': 'Request timed out. Try again later',
+  'ocgo.errorInvalid': 'Invalid usage response',
+  'ocgo.errorFetch': 'Network request failed. Check your connection',
+  'ocgo.errorHttp': 'Request failed (HTTP {status})',
   'ocgo.refresh': 'Refresh usage',
   'ocgo.refreshFailed': 'Refresh failed',
   'ocgo.fetchedAt': 'Updated {time}',
@@ -53,3 +67,46 @@ export const en = {
 
 /** Key type of the dictionary (for the LocaleNamespaceMap merge). */
 export type OcgoKey = keyof typeof zh
+
+/** Translator seat provided by the slot locale runtime. */
+export type TranslateOcgo = (key: OcgoKey, params?: Record<string, unknown>) => string
+
+/** Host error codes with dedicated localized messages. */
+const ERROR_KEYS: Partial<Record<string, OcgoKey>> = {
+  disabled: 'ocgo.errorDisabled',
+  notfound: 'ocgo.errorNotFound',
+  ratelimited: 'ocgo.errorRateLimited',
+  timeout: 'ocgo.errorTimeout',
+  invalid: 'ocgo.errorInvalid',
+  fetch: 'ocgo.errorFetch',
+}
+
+/** Auth-related codes map to the same guidance the chip tooltip uses. */
+const AUTH_ERROR_KEYS: Partial<Record<string, OcgoKey>> = {
+  noconfig: 'ocgo.authTooltip',
+  unauthorized: 'ocgo.unauthorizedTooltip',
+  http401: 'ocgo.unauthorizedTooltip',
+  http403: 'ocgo.unauthorizedTooltip',
+}
+
+/** Host codes that carry an HTTP status, including browser-side non-2xx responses. */
+const HTTP_ERROR_CODE = /^http(\d{3})$/
+
+/** A localized failure view. Host error codes are never localized on the host. */
+export function describeFailure(
+  failure: { readonly code: string; readonly message?: string } | null | undefined,
+  t: TranslateOcgo,
+): string {
+  const code = failure?.code ?? ''
+  const authKey = AUTH_ERROR_KEYS[code]
+  if (authKey !== undefined) return t(authKey)
+  const httpMatch = HTTP_ERROR_CODE.exec(code)
+  if (httpMatch !== null) return t('ocgo.errorHttp', { status: httpMatch[1] })
+  const key = ERROR_KEYS[code]
+  if (key !== undefined) return t(key)
+  const message = failure?.message
+  if (message !== undefined && message.length > 0) {
+    return t('ocgo.errorWithMessage', { message })
+  }
+  return t('ocgo.error')
+}

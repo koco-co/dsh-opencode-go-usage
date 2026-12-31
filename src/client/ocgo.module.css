@@ -97,9 +97,9 @@
 }
 
 /* --------------------------------------------------------------------------
- * Detached usage panel. Mirrors the host's ModelSelect menu: 280px compact
- * card, 12px corners, translucent material, elevation stroke/shadow and a
- * fades-only enter so the backdrop filter keeps working.
+ * Detached usage panel. Mirrors the host's ModelSelect menu: fit-content width
+ * (240–420px), 12px corners, translucent material, elevation stroke/shadow and
+ * a fades-only enter so the backdrop filter keeps working.
  * ----------------------------------------------------------------------- */
 
 .menu {

@@ -31,6 +31,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   longer expose broken compare links.
 - The generated client bundle no longer embeds the builder's absolute path in CSS
   module metadata.
+- The usage chip now localizes known host failure codes in both languages instead
+  of inserting the host's English detail; unknown codes still fall back to it.
 
 ## [1.2.0] - 2026-12-31
 

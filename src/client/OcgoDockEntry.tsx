@@ -19,7 +19,6 @@ import {
   useCallback,
   useEffect,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -31,8 +30,13 @@ import type { RampColor } from './ramp.ts'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { isOpenCodeGo } from '../provider.ts'
 import type { OcgoUsageView, UsageWindow, UsageWindowKind } from '../types.ts'
-import { type OcgoKey } from './locales.ts'
+import { ocgoApi, OcgoRequestError } from './api.ts'
+import { formatClock, formatDuration } from './format.ts'
+import { describeFailure, type OcgoKey } from './locales.ts'
+import { usePanelPosition } from './usePanelPosition.ts'
 import css from './ocgo.module.css'
+
+export { formatDuration } from './format.ts'
 
 /** Poll interval for the host usage snapshot. */
 const POLL_MS = 10_000
@@ -40,14 +44,10 @@ const POLL_MS = 10_000
 /** How long a failed refresh message stays visible while old data is kept. */
 const REFRESH_FAILED_MS = 3_000
 
-/** Geometry of the detached usage panel, matching the native model menu. */
-const PANEL_MIN_WIDTH = 240
-const PANEL_MAX_WIDTH = 420
-const PANEL_MAX_HEIGHT = 360
-const PANEL_GAP = 8
-const VIEWPORT_MARGIN = 12
-
-/** Short window labels shown inline in the chip. */
+/**
+ * Short window labels shown inline in the chip. Kept language-independent
+ * (5h / wk / mo) across all locales, matching compact duration units.
+ */
 const WINDOW_LABELS: Record<UsageWindowKind, string> = {
   rolling: '5h',
   weekly: 'wk',
@@ -59,29 +59,6 @@ const WINDOW_TITLE_KEYS: Record<UsageWindowKind, OcgoKey> = {
   rolling: 'ocgo.rolling',
   weekly: 'ocgo.weekly',
   monthly: 'ocgo.monthly',
-}
-
-/** Same-origin JSON fetch helper; surfaces the host's JSON error message. */
-async function ocgoFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, init)
-  if (!response.ok) {
-    let message = `ocgo-usage ${path} failed: ${response.status}`
-    try {
-      const body = (await response.json()) as { message?: unknown; error?: unknown }
-      if (typeof body.message === 'string' && body.message.length > 0) message = body.message
-      else if (typeof body.error === 'string') message = body.error
-    } catch {
-      // Non-JSON error body: keep the status message.
-    }
-    throw new Error(message)
-  }
-  return (await response.json()) as T
-}
-
-/** The host usage API as the browser sees it (same-origin JSON endpoints). */
-const ocgoApi = {
-  view: () => ocgoFetch<OcgoUsageView>('/api/ocgo-usage'),
-  refresh: () => ocgoFetch<OcgoUsageView>('/api/ocgo-usage/refresh'),
 }
 
 /** Composed props of the dock entry (runtime + locale + injected session/provider face). */
@@ -105,30 +82,6 @@ interface UsageFailure {
 /** Failure codes that mean the opencode-go key must be configured or fixed. */
 function isAuthFailure(code: string): boolean {
   return code === 'noconfig' || code === 'unauthorized' || code === 'http401' || code === 'http403'
-}
-
-/**
- * Format a duration (seconds) compactly: 45s / 23m / 5h 23m / 4d 6h.
- */
-export function formatDuration(totalSec: number): string {
-  if (totalSec < 60) return `${Math.max(0, Math.floor(totalSec))}s`
-  if (totalSec < 3600) return `${Math.floor(totalSec / 60)}m`
-  if (totalSec < 86400) {
-    const h = Math.floor(totalSec / 3600)
-    const m = Math.floor((totalSec % 3600) / 60)
-    return m > 0 ? `${h}h ${m}m` : `${h}h`
-  }
-  const d = Math.floor(totalSec / 86400)
-  const h = Math.floor((totalSec % 86400) / 3600)
-  return h > 0 ? `${d}d ${h}h` : `${d}d`
-}
-
-/** Format an epoch-ms time as HH:MM. */
-function formatClock(epochMs: number): string {
-  const d = new Date(epochMs)
-  const hh = String(d.getHours()).padStart(2, '0')
-  const mm = String(d.getMinutes()).padStart(2, '0')
-  return `${hh}:${mm}`
 }
 
 /** Observe the host's dark-theme body marker so ramp colours follow theme switches. */
@@ -345,10 +298,18 @@ export function OcgoDockEntry(props: OcgoDockEntryProps): ReactElement | null {
         clearRefreshFailed()
       } catch (error) {
         if (seq !== requestSeqRef.current) return
-        setFailure({
-          code: 'fetch',
-          message: error instanceof Error ? error.message : String(error),
-        })
+        const nextFailure: UsageFailure =
+          error instanceof OcgoRequestError
+            ? {
+                code: error.code,
+                ...(error.message.length > 0 ? { message: error.message } : {}),
+              }
+            : {
+                code: 'fetch',
+                message: error instanceof Error ? error.message : String(error),
+              }
+        setFailure(nextFailure)
+        if (isAuthFailure(nextFailure.code)) setOpen(false)
         if (dataRef.current !== null) flashRefreshFailed()
         else clearRefreshFailed()
       } finally {
@@ -431,90 +392,15 @@ export function OcgoDockEntry(props: OcgoDockEntryProps): ReactElement | null {
     }
   }, [open])
 
-  // Position the portal above the trigger, right-aligned, and flip below when
-  // there is not enough room above. Track viewport and content-size changes the
-  // same way the native anchor-positioned model menu does.
-  useLayoutEffect(() => {
-    if (!open || !visible || authFailure || windows.length === 0) return
-    const menu = menuRef.current
-    const trigger = triggerRef.current
-    if (menu === null || trigger === null) return
-
-    const place = (): void => {
-      const backing = backingRef.current
-      const rect = trigger.getBoundingClientRect()
-      const vw = window.innerWidth
-      const vh = window.innerHeight
-
-      // Measure the natural content height with the cap lifted, then choose the
-      // side with the most room (preferring above, like the native menu) and
-      // clamp the card into the viewport.
-      menu.style.maxHeight = 'none'
-      menu.style.width = ''
-      const naturalHeight = menu.offsetHeight
-      const aboveMax = Math.min(
-        PANEL_MAX_HEIGHT,
-        Math.max(0, rect.top - PANEL_GAP - VIEWPORT_MARGIN),
-      )
-      const belowMax = Math.min(
-        PANEL_MAX_HEIGHT,
-        Math.max(0, vh - rect.bottom - PANEL_GAP - VIEWPORT_MARGIN),
-      )
-      const fitsAbove = naturalHeight <= aboveMax
-      const fitsBelow = naturalHeight <= belowMax
-      const side: 'top' | 'bottom' =
-        fitsAbove || (!fitsBelow && aboveMax >= belowMax) ? 'top' : 'bottom'
-      const maxHeight = Math.max(0, side === 'top' ? aboveMax : belowMax)
-      const height = Math.min(naturalHeight, maxHeight, Math.max(0, vh - VIEWPORT_MARGIN * 2))
-      const width = Math.min(
-        Math.min(PANEL_MAX_WIDTH, Math.max(PANEL_MIN_WIDTH, menu.offsetWidth)),
-        Math.max(0, vw - VIEWPORT_MARGIN * 2),
-      )
-
-      const left = Math.min(
-        Math.max(rect.right - width, VIEWPORT_MARGIN),
-        Math.max(VIEWPORT_MARGIN, vw - VIEWPORT_MARGIN - width),
-      )
-      const rawTop = side === 'top' ? rect.top - PANEL_GAP - height : rect.bottom + PANEL_GAP
-      const top = Math.min(
-        Math.max(rawTop, VIEWPORT_MARGIN),
-        Math.max(VIEWPORT_MARGIN, vh - VIEWPORT_MARGIN - height),
-      )
-
-      menu.style.left = `${Math.round(left)}px`
-      menu.style.top = `${Math.round(top)}px`
-      menu.style.width = `${Math.round(width)}px`
-      menu.style.maxHeight = `${Math.round(maxHeight)}px`
-      menu.style.visibility = 'visible'
-      menu.dataset.side = side
-
-      if (backing !== null) {
-        backing.style.left = `${Math.round(left)}px`
-        backing.style.top = `${Math.round(top)}px`
-        backing.style.width = `${Math.round(width)}px`
-        backing.style.height = `${Math.max(0, menu.getBoundingClientRect().height)}px`
-        backing.style.visibility = 'visible'
-        backing.dataset.visible = 'true'
-      }
-    }
-
-    place()
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
-    observer?.observe(menu)
-    observer?.observe(trigger)
-    window.addEventListener('resize', place)
-    document.addEventListener('scroll', place, true)
-    const viewport = window.visualViewport
-    viewport?.addEventListener('resize', place)
-    viewport?.addEventListener('scroll', place)
-    return () => {
-      observer?.disconnect()
-      window.removeEventListener('resize', place)
-      document.removeEventListener('scroll', place, true)
-      viewport?.removeEventListener('resize', place)
-      viewport?.removeEventListener('scroll', place)
-    }
-  }, [open, visible, authFailure, windows.length])
+  usePanelPosition({
+    open,
+    visible,
+    authFailure,
+    windowCount: windows.length,
+    menuRef,
+    triggerRef,
+    backingRef,
+  })
 
   if (!visible) return null
 
@@ -558,10 +444,7 @@ export function OcgoDockEntry(props: OcgoDockEntryProps): ReactElement | null {
   // No usable snapshot: transient host/network errors retry immediately on
   // click while staying a compact chip (never an inline settings editor).
   if (data === null) {
-    const detail =
-      failure?.message !== undefined && failure.message.length > 0
-        ? t('ocgo.errorWithMessage', { message: failure.message })
-        : t('ocgo.error')
+    const detail = describeFailure(failure, t)
     return (
       <button
         type="button"

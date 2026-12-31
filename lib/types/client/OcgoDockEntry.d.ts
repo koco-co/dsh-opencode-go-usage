@@ -16,6 +16,7 @@
  */
 import { type ReactElement } from 'react';
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client';
+export { formatDuration } from './format.ts';
 /** Composed props of the dock entry (runtime + locale + injected session/provider face). */
 export type OcgoDockEntryProps = PropsRuntime<'conversation.input.right'> & PropsLocale<'ocgo'> & {
     dockSessionId?: string | undefined;
@@ -26,10 +27,6 @@ export type OcgoDockEntryProps = PropsRuntime<'conversation.input.right'> & Prop
     /** Open DSH Settings on the model section (settingsNavigation service). */
     openModelsSettings?: (() => void) | undefined;
 };
-/**
- * Format a duration (seconds) compactly: 45s / 23m / 5h 23m / 4d 6h.
- */
-export declare function formatDuration(totalSec: number): string;
 /**
  * The OpenCode Go usage chip: polls the host snapshot, renders the three
  * windows inline, and opens a detached detail panel on click.
