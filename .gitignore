@@ -14,3 +14,7 @@ coverage/
 .DS_Store
 .idea/
 .vscode/
+
+# Local agent task workspaces
+.gemini-task/
+.gemini_task
