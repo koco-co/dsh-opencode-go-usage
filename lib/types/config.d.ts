@@ -17,6 +17,7 @@ export declare const DEFAULT_CACHE_TTL = 300;
 export declare const DEFAULT_TIMEOUT_MS = 10000;
 export declare const MIN_CACHE_TTL = 60;
 export declare const MAX_CACHE_TTL = 3600;
+export declare const MIN_TIMEOUT_MS = 1000;
 /** Resolve the DSH home directory ($DSH_HOME or ~/.dsh). */
 export declare function dshHome(): string;
 /** Resolved location of the plugin config file. */

@@ -30,9 +30,10 @@ import type { RampColor } from './ramp.ts'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { isOpenCodeGo } from '../provider.ts'
 import type { OcgoUsageView, UsageWindow, UsageWindowKind } from '../types.ts'
-import { ocgoApi, OcgoRequestError } from './api.ts'
+import { ocgoApi } from './api.ts'
 import { formatClock, formatDuration } from './format.ts'
 import { describeFailure, type OcgoKey } from './locales.ts'
+import { isAuthFailure, resolveDockView, toUsageFailure, type UsageFailure } from './state.ts'
 import { usePanelPosition } from './usePanelPosition.ts'
 import css from './ocgo.module.css'
 
@@ -72,17 +73,6 @@ export type OcgoDockEntryProps = PropsRuntime<'conversation.input.right'> &
     /** Open DSH Settings on the model section (settingsNavigation service). */
     openModelsSettings?: (() => void) | undefined
   }
-
-/** One failed usage read. */
-interface UsageFailure {
-  readonly code: string
-  readonly message?: string
-}
-
-/** Failure codes that mean the opencode-go key must be configured or fixed. */
-function isAuthFailure(code: string): boolean {
-  return code === 'noconfig' || code === 'unauthorized' || code === 'http401' || code === 'http403'
-}
 
 /** Observe the host's dark-theme body marker so ramp colours follow theme switches. */
 function useDarkTheme(): boolean {
@@ -228,7 +218,7 @@ export function OcgoDockEntry(props: OcgoDockEntryProps): ReactElement | null {
     },
     [injectedSubscribeProvider, readProvider],
   )
-  const provider = useSyncExternalStore(subscribeProvider, readProvider, () => undefined)
+  const provider = useSyncExternalStore(subscribeProvider, readProvider, readProvider)
   const visible = isOpenCodeGo(provider)
 
   const windows: UsageWindow[] =
@@ -298,16 +288,7 @@ export function OcgoDockEntry(props: OcgoDockEntryProps): ReactElement | null {
         clearRefreshFailed()
       } catch (error) {
         if (seq !== requestSeqRef.current) return
-        const nextFailure: UsageFailure =
-          error instanceof OcgoRequestError
-            ? {
-                code: error.code,
-                ...(error.message.length > 0 ? { message: error.message } : {}),
-              }
-            : {
-                code: 'fetch',
-                message: error instanceof Error ? error.message : String(error),
-              }
+        const nextFailure = toUsageFailure(error)
         setFailure(nextFailure)
         if (isAuthFailure(nextFailure.code)) setOpen(false)
         if (dataRef.current !== null) flashRefreshFailed()
@@ -402,11 +383,12 @@ export function OcgoDockEntry(props: OcgoDockEntryProps): ReactElement | null {
     backingRef,
   })
 
-  if (!visible) return null
+  const viewState = resolveDockView({ visible, loading, data, failure, windows })
+  if (viewState.kind === 'hidden') return null
 
   // First read: keep the row stable with a quiet placeholder instead of
   // flashing an error or a missing-key chip before the host has answered.
-  if (loading && data === null && failure === null) {
+  if (viewState.kind === 'loading') {
     return (
       <span
         className={`${css.wrap} ${css.chip} ${css.staticChip}`}
@@ -425,14 +407,16 @@ export function OcgoDockEntry(props: OcgoDockEntryProps): ReactElement | null {
 
   // Missing or rejected key: one click opens the model settings where the
   // opencode-go credential lives. There is no in-chip key editor any more.
-  if (authFailure) {
+  if (viewState.kind === 'auth') {
     return (
       <span className={css.wrap} data-testid="ocgo-chip-auth">
         <button
           type="button"
           className={css.chip}
           onClick={() => openModelsSettings?.()}
-          title={t(failure.code === 'noconfig' ? 'ocgo.authTooltip' : 'ocgo.unauthorizedTooltip')}
+          title={t(
+            viewState.failure.code === 'noconfig' ? 'ocgo.authTooltip' : 'ocgo.unauthorizedTooltip',
+          )}
         >
           <OcgoLogo />
           <span>{t('ocgo.authMissing')}</span>
@@ -443,8 +427,8 @@ export function OcgoDockEntry(props: OcgoDockEntryProps): ReactElement | null {
 
   // No usable snapshot: transient host/network errors retry immediately on
   // click while staying a compact chip (never an inline settings editor).
-  if (data === null) {
-    const detail = describeFailure(failure, t)
+  if (viewState.kind === 'error') {
+    const detail = describeFailure(viewState.failure, t)
     return (
       <button
         type="button"
@@ -465,7 +449,7 @@ export function OcgoDockEntry(props: OcgoDockEntryProps): ReactElement | null {
 
   // No windows at all (e.g. a brand-new account): keep the legacy refreshable
   // unavailable state rather than opening an empty panel.
-  if (windows.length === 0) {
+  if (viewState.kind === 'empty') {
     return (
       <button
         type="button"
@@ -601,9 +585,9 @@ export function OcgoDockEntry(props: OcgoDockEntryProps): ReactElement | null {
                     >
                       <RefreshIcon spinning={refreshing} />
                     </button>
-                    {data.updatedAt !== undefined && (
+                    {viewState.data.updatedAt !== undefined && (
                       <span className={css.updated} data-testid="ocgo-updated">
-                        {t('ocgo.fetchedAt', { time: formatClock(data.updatedAt) })}
+                        {t('ocgo.fetchedAt', { time: formatClock(viewState.data.updatedAt) })}
                       </span>
                     )}
                   </span>

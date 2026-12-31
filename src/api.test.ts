@@ -4,7 +4,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fetchViaApiKey, fromUsagePayload, USAGE_PATH } from './api.ts'
+import { fetchViaApiKey, fromUsagePayload, UsageError, USAGE_PATH } from './api.ts'
 import type { OcgoConfig } from './types.ts'
 
 /** Minimal config for the HTTP tests. */
@@ -28,6 +28,7 @@ const PAYLOAD = {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 describe('fromUsagePayload', () => {
@@ -120,6 +121,11 @@ describe('fetchViaApiKey', () => {
     const error = await fetchViaApiKey('oc_sk_secret_value', CFG, NOW).catch((e: unknown) => e)
     expect(error).toMatchObject({ code: 'unauthorized' })
     expect((error as Error).message).not.toContain('oc_sk_secret_value')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('no', { status: 403 })),
+    )
+    await expect(fetchViaApiKey('k', CFG, NOW)).rejects.toMatchObject({ code: 'unauthorized' })
   })
 
   it('maps 429 to ratelimited and other statuses to http<code>', async () => {
@@ -140,7 +146,75 @@ describe('fetchViaApiKey', () => {
       'fetch',
       vi.fn(async () => new Response('<html>', { status: 200 })),
     )
-    await expect(fetchViaApiKey('k', CFG, NOW)).rejects.toMatchObject({ code: 'invalid' })
+    const error = await fetchViaApiKey('k', CFG, NOW).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(UsageError)
+    expect(error).toMatchObject({ code: 'invalid' })
+    expect((error as UsageError).cause).toBeInstanceOf(SyntaxError)
+  })
+
+  it('maps 404 to notfound with the sanitized endpoint', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('no', { status: 404 })),
+    )
+    const error = await fetchViaApiKey('k', CFG, NOW).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(UsageError)
+    expect(error).toMatchObject({ code: 'notfound' })
+    expect((error as Error).message).toContain('HTTP 404 for https://opencode.ai/zen/go/v1/usage')
+  })
+
+  it('maps an aborted request to timeout and preserves the abort cause', async () => {
+    vi.useFakeTimers()
+    const fetchMock = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('The operation was aborted', 'AbortError'))
+          })
+        }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const pending = fetchViaApiKey('k', { ...CFG, timeoutMs: 25 }, NOW).catch((e: unknown) => e)
+    await vi.advanceTimersByTimeAsync(25)
+    const error = await pending
+    expect(error).toBeInstanceOf(UsageError)
+    expect(error).toMatchObject({ code: 'timeout', message: 'Request timed out after 25ms' })
+    expect((error as UsageError).cause).toMatchObject({ name: 'AbortError' })
+    expect((fetchMock.mock.calls[0]?.[1] as RequestInit | undefined)?.signal?.aborted).toBe(true)
+  })
+
+  it('maps a network failure to fetch and preserves its cause', async () => {
+    const networkError = new TypeError('fetch failed')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw networkError
+      }),
+    )
+    const error = await fetchViaApiKey('k', CFG, NOW).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(UsageError)
+    expect(error).toMatchObject({ code: 'fetch', message: 'fetch failed' })
+    expect((error as UsageError).cause).toBe(networkError)
+  })
+
+  it('stringifies a non-Error rejection and keeps it as cause', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.reject('offline')),
+    )
+    const error = await fetchViaApiKey('k', CFG, NOW).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(UsageError)
+    expect(error).toMatchObject({ code: 'fetch', message: 'offline' })
+    expect((error as UsageError).cause).toBe('offline')
+  })
+
+  it('reports an invalid base URL as a fetch failure', async () => {
+    const error = await fetchViaApiKey('k', { ...CFG, baseUrl: '://invalid' }, NOW).catch(
+      (e: unknown) => e,
+    )
+    expect(error).toBeInstanceOf(UsageError)
+    expect(error).toMatchObject({ code: 'fetch' })
+    expect((error as UsageError).cause).toBeInstanceOf(TypeError)
   })
 
   it('fails fast with noconfig when no key is resolved', async () => {

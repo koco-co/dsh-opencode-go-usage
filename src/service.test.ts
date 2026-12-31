@@ -5,7 +5,7 @@
 
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { OcgoUsageService } from './service.ts'
+import { FAILURE_COOLDOWN_MS, OcgoUsageService } from './service.ts'
 
 /** A valid usage payload for the mocked fetch. */
 function usageResponse(percent = 7): Response {
@@ -44,6 +44,7 @@ describe('OcgoUsageService', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
+    vi.useRealTimers()
   })
 
   it('reads usage with the DSH-resolved opencode-go key', async () => {
@@ -133,6 +134,58 @@ describe('OcgoUsageService', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
+  it('puts a failed refresh into cooldown and serves that failure to view()', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-04T00:00:00.000Z'))
+    const fetchMock = vi.fn(async () => new Response('boom', { status: 500 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const service = new OcgoUsageService(ctx, {}, { resolveAutoKey: async () => 'k' })
+    expect((await service.refresh()).error).toBe('http500')
+    expect((await service.view()).error).toBe('http500')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    vi.setSystemTime(Date.now() + FAILURE_COOLDOWN_MS)
+    expect((await service.view()).error).toBe('http500')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('clears a failure cooldown after a successful refresh', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-04T00:00:00.000Z'))
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('boom', { status: 500 }))
+      .mockResolvedValueOnce(usageResponse())
+      .mockResolvedValueOnce(usageResponse(9))
+    vi.stubGlobal('fetch', fetchMock)
+    const service = new OcgoUsageService(ctx, {}, { resolveAutoKey: async () => 'k' })
+    expect((await service.refresh()).error).toBe('http500')
+    expect((await service.refresh()).error).toBeUndefined()
+    vi.setSystemTime(Date.now() + 301_000)
+    const view = await service.view()
+    expect(view.error).toBeUndefined()
+    expect(view.rolling?.percent).toBe(9)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it.each([
+    ['an Error', new Error('payload exploded'), 'payload exploded'],
+    ['a non-Error throw', 'payload exploded', 'payload exploded'],
+  ])('maps %s to a fetch failure with its message', async (_label, thrown, message) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({
+          get usage() {
+            throw thrown
+          },
+        }),
+      })),
+    )
+    const service = new OcgoUsageService(ctx, {}, { resolveAutoKey: async () => 'k' })
+    expect(await service.view()).toMatchObject({ error: 'fetch', message })
+  })
+
   it('no longer exposes the legacy manual-key surface', () => {
     const service = new OcgoUsageService(ctx, {}, { resolveAutoKey: async () => 'k' })
     expect('validateApiKey' in service).toBe(false)
@@ -149,6 +202,18 @@ describe('OcgoUsageService', () => {
       { resolveAutoKey: async () => 'k' },
     )
     expect((await service.view()).error).toBe('disabled')
+    expect((await service.refresh()).error).toBe('disabled')
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('reports whether the service is enabled', () => {
+    const enabled = new OcgoUsageService(new Context(), {}, { resolveAutoKey: async () => 'k' })
+    const disabled = new OcgoUsageService(
+      new Context(),
+      { enabled: false },
+      { resolveAutoKey: async () => 'k' },
+    )
+    expect(enabled.isEnabled()).toBe(true)
+    expect(disabled.isEnabled()).toBe(false)
   })
 })

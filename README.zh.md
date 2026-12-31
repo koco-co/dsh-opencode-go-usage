@@ -123,7 +123,7 @@ dsh plugin --profile web add link:$(pwd)
 | ------------------------ | --------------------- | --------------------------- |
 | `OPENCODE_GO_BASE_URL`   | `https://opencode.ai` | API 基础地址                |
 | `OPENCODE_GO_CACHE_TTL`  | `300`                 | host 缓存秒数，范围 60–3600 |
-| `OPENCODE_GO_TIMEOUT_MS` | `10000`               | HTTP 超时毫秒数             |
+| `OPENCODE_GO_TIMEOUT_MS` | `10000`               | HTTP 超时毫秒数，最小 1000  |
 
 ## 工作原理
 

@@ -143,7 +143,7 @@ They can also be overridden with environment variables:
 | ------------------------ | --------------------- | ----------------------------------------- |
 | `OPENCODE_GO_BASE_URL`   | `https://opencode.ai` | API base URL                              |
 | `OPENCODE_GO_CACHE_TTL`  | `300`                 | host cache in seconds, clamped to 60–3600 |
-| `OPENCODE_GO_TIMEOUT_MS` | `10000`               | HTTP timeout in milliseconds              |
+| `OPENCODE_GO_TIMEOUT_MS` | `10000`               | HTTP timeout in ms, at least 1000         |
 
 ## How it works
 

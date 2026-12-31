@@ -15,6 +15,7 @@ import {
   ENV_CACHE_TTL,
   ENV_TIMEOUT_MS,
   loadConfig,
+  MIN_TIMEOUT_MS,
 } from './config.ts'
 
 const ENV_KEYS = [ENV_BASE_URL, ENV_CACHE_TTL, ENV_TIMEOUT_MS, 'DSH_HOME']
@@ -95,5 +96,19 @@ describe('loadConfig', () => {
     writeFileSync(join(tmp, 'ocgo-usage.json'), '{not json')
     const cfg = loadConfig()
     expect(cfg.baseUrl).toBe(DEFAULT_BASE_URL)
+  })
+
+  it('clamps timeoutMs to the lower bound from file and env', () => {
+    writeFileSync(join(tmp, 'ocgo-usage.json'), JSON.stringify({ timeoutMs: 0 }))
+    expect(loadConfig().timeoutMs).toBe(MIN_TIMEOUT_MS)
+    writeFileSync(join(tmp, 'ocgo-usage.json'), JSON.stringify({ timeoutMs: -250 }))
+    expect(loadConfig().timeoutMs).toBe(MIN_TIMEOUT_MS)
+    writeFileSync(join(tmp, 'ocgo-usage.json'), JSON.stringify({ timeoutMs: 500 }))
+    expect(loadConfig().timeoutMs).toBe(MIN_TIMEOUT_MS)
+    process.env[ENV_TIMEOUT_MS] = '0'
+    expect(loadConfig().timeoutMs).toBe(MIN_TIMEOUT_MS)
+    writeFileSync(join(tmp, 'ocgo-usage.json'), '{}')
+    process.env[ENV_TIMEOUT_MS] = 'not-a-number'
+    expect(loadConfig().timeoutMs).toBe(DEFAULT_TIMEOUT_MS)
   })
 })

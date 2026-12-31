@@ -37,7 +37,7 @@ export interface OcgoConfig {
   readonly baseUrl: string
   /** Cache TTL in seconds, clamped to [60, 3600]. */
   readonly cacheTTL: number
-  /** HTTP timeout in milliseconds. */
+  /** HTTP timeout in milliseconds, clamped to at least 1000. */
   readonly timeoutMs: number
 }
 

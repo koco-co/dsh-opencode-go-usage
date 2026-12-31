@@ -21,7 +21,7 @@ export declare const USAGE_PATH = "/zen/go/v1/usage";
 export declare class UsageError extends Error {
     readonly code: string;
     readonly name = "UsageError";
-    constructor(message: string, code: string);
+    constructor(message: string, code: string, options?: ErrorOptions);
 }
 /** Fetch usage through the API-key path. Throws UsageError on any failure. */
 export declare function fetchViaApiKey(apiKey: string, cfg: OcgoConfig, now?: number): Promise<Omit<NormalizedUsage, 'updatedAt'>>;

@@ -23,6 +23,7 @@ export const DEFAULT_CACHE_TTL = 300
 export const DEFAULT_TIMEOUT_MS = 10_000
 export const MIN_CACHE_TTL = 60
 export const MAX_CACHE_TTL = 3600
+export const MIN_TIMEOUT_MS = 1000
 
 /** Resolve the DSH home directory ($DSH_HOME or ~/.dsh). */
 export function dshHome(): string {
@@ -59,7 +60,7 @@ export function loadConfig(): OcgoConfig {
   )
 
   const timeoutMs = Math.max(
-    0,
+    MIN_TIMEOUT_MS,
     pickNumber(process.env[ENV_TIMEOUT_MS], asNumber(fileConfig?.timeoutMs), DEFAULT_TIMEOUT_MS),
   )
 

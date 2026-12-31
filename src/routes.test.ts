@@ -68,4 +68,24 @@ describe('makeOcgoRoutes', () => {
     const response = await fetch(`${baseUrl}/api/ocgo-usage`, { method: 'POST' })
     expect(response.status).toBe(405)
   })
+
+  const failures: Array<[string, unknown, string]> = [
+    ['an Error', new Error('service exploded'), 'service exploded'],
+    ['a non-Error throw', 'service exploded', 'service exploded'],
+  ]
+  it.each(failures)(
+    'answers 500 when the service rejects with %s',
+    async (_label, thrown, message) => {
+      await start(
+        fakeService({
+          view: async () => {
+            throw thrown
+          },
+        }),
+      )
+      const response = await fetch(`${baseUrl}/api/ocgo-usage`)
+      expect(response.status).toBe(500)
+      expect(await response.json()).toEqual({ ok: false, error: message })
+    },
+  )
 })

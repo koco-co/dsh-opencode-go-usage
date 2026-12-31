@@ -33,8 +33,9 @@ export class UsageError extends Error {
   constructor(
     message: string,
     public readonly code: string,
+    options?: ErrorOptions,
   ) {
-    super(message)
+    super(message, options)
   }
 }
 
@@ -61,15 +62,15 @@ async function safeFetchJson(
     }
     try {
       return (await res.json()) as unknown
-    } catch {
-      throw new UsageError('Usage endpoint returned invalid JSON', 'invalid')
+    } catch (cause) {
+      throw new UsageError('Usage endpoint returned invalid JSON', 'invalid', { cause })
     }
   } catch (e) {
     if (e instanceof UsageError) throw e
     if (e instanceof Error && e.name === 'AbortError') {
-      throw new UsageError(`Request timed out after ${timeoutMs}ms`, 'timeout')
+      throw new UsageError(`Request timed out after ${timeoutMs}ms`, 'timeout', { cause: e })
     }
-    throw new UsageError(String(e instanceof Error ? e.message : e), 'fetch')
+    throw new UsageError(String(e instanceof Error ? e.message : e), 'fetch', { cause: e })
   } finally {
     clearTimeout(timer)
   }

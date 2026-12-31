@@ -106,6 +106,9 @@ export function apply(ctx: ClientContext): void {
                 directory = scope.modelDirectories.directoryFor(sessionId)
                 // The seat also loads the catalog on mount; do the same so a
                 // never-touched session still resolves the default provider.
+                // A failed load is intentionally non-fatal: `provider()` below
+                // still reads the directory snapshot and falls back to the
+                // session projection, so the chip never depends on this load.
                 void directory.load().catch(() => {})
               } catch {
                 directory = undefined

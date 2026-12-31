@@ -33,6 +33,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   module metadata.
 - The usage chip now localizes known host failure codes in both languages instead
   of inserting the host's English detail; unknown codes still fall back to it.
+- Request failures now preserve their original `cause`, configured timeouts are
+  clamped to at least one second, and the non-fatal model-directory load fallback
+  is documented. Coverage now includes every file under `src/`, with new tests for
+  credential resolution, the client entry, accent colors, dock fallback states and
+  both locale tables.
 
 ## [1.2.0] - 2026-12-31
 

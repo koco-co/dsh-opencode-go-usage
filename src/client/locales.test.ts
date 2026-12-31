@@ -1,56 +1,90 @@
-import { describe, expect, it } from 'vitest'
-import { describeFailure, en, zh, type OcgoKey, type TranslateOcgo } from './locales.ts'
+/**
+ * Unit tests for locale key parity and host-error localization.
+ * @module @koco-co/dsh-ocgo-usage/client/locales.test
+ */
 
-function translator(dictionary: Readonly<Record<OcgoKey, string>>): TranslateOcgo {
-  return (key, params) =>
-    dictionary[key].replace(/\{(\w+)\}/g, (placeholder, name: string) => {
-      const value = params?.[name]
-      return value === undefined ? placeholder : String(value)
-    })
+import { describe, expect, it } from 'vitest'
+import { describeFailure, en, NS, zh, type TranslateOcgo } from './locales.ts'
+
+/** Interpolate `{name}` placeholders against one dictionary. */
+function translator(dict: Record<string, string>): TranslateOcgo {
+  return ((key: string, params?: Record<string, unknown>) => {
+    let value = dict[key] ?? key
+    for (const [name, replacement] of Object.entries(params ?? {})) {
+      value = value.replaceAll(`{${name}}`, String(replacement))
+    }
+    return value
+  }) as TranslateOcgo
 }
 
-const tZh = translator(zh)
-const tEn = translator(en)
+/** Placeholder names used by one template string. */
+function placeholders(template: string): string[] {
+  return [...template.matchAll(/\{([A-Za-z0-9_]+)\}/g)].map((match) => match[1]!).toSorted()
+}
 
 describe('locale dictionaries', () => {
-  it('defines the same non-empty keys in zh and en', () => {
-    expect(Object.keys(en)).toEqual(Object.keys(zh))
-    for (const key of Object.keys(zh) as OcgoKey[]) {
-      expect(zh[key].trim().length).toBeGreaterThan(0)
-      expect(en[key].trim().length).toBeGreaterThan(0)
+  it('register under the ocgo namespace with identical key sets', () => {
+    expect(NS).toBe('ocgo')
+    expect(Object.keys(en).toSorted()).toEqual(Object.keys(zh).toSorted())
+  })
+
+  it('have non-empty copy and matching placeholders for every key', () => {
+    for (const key of Object.keys(zh) as Array<keyof typeof zh>) {
+      expect(zh[key].trim().length, `zh ${key}`).toBeGreaterThan(0)
+      expect(en[key].trim().length, `en ${key}`).toBeGreaterThan(0)
+      expect(placeholders(en[key]), `placeholders ${key}`).toEqual(placeholders(zh[key]))
     }
   })
 })
 
 describe('describeFailure', () => {
-  it.each([
-    ['noconfig', zh['ocgo.authTooltip'], en['ocgo.authTooltip']],
-    ['unauthorized', zh['ocgo.unauthorizedTooltip'], en['ocgo.unauthorizedTooltip']],
-    ['http401', zh['ocgo.unauthorizedTooltip'], en['ocgo.unauthorizedTooltip']],
-    ['http403', zh['ocgo.unauthorizedTooltip'], en['ocgo.unauthorizedTooltip']],
-    ['disabled', '用量插件已停用', 'Usage plugin is disabled'],
-    ['notfound', '用量接口不存在（HTTP 404）', 'Usage endpoint not found (HTTP 404)'],
-    ['ratelimited', '用量查询被限流，请稍后重试', 'Usage query was rate-limited. Try again later'],
-    ['timeout', '请求超时，请稍后重试', 'Request timed out. Try again later'],
-    ['invalid', '用量响应格式无效', 'Invalid usage response'],
-    ['fetch', '网络请求失败，请检查连接', 'Network request failed. Check your connection'],
-    ['http503', '请求失败（HTTP 503）', 'Request failed (HTTP 503)'],
-  ])('maps %s to localized text without exposing the host message', (code, zhText, enText) => {
-    const failure = { code, message: 'raw host detail' }
-    expect(describeFailure(failure, tZh)).toBe(zhText)
-    expect(describeFailure(failure, tEn)).toBe(enText)
+  const t = translator(en)
+  const tZh = translator(zh)
+
+  it('maps known host codes to localized copy and ignores the raw detail', () => {
+    const cases: Array<[string, string]> = [
+      ['disabled', en['ocgo.errorDisabled']],
+      ['notfound', en['ocgo.errorNotFound']],
+      ['ratelimited', en['ocgo.errorRateLimited']],
+      ['timeout', en['ocgo.errorTimeout']],
+      ['invalid', en['ocgo.errorInvalid']],
+      ['fetch', en['ocgo.errorFetch']],
+    ]
+    for (const [code, expected] of cases) {
+      expect(describeFailure({ code, message: 'raw host detail' }, t)).toBe(expected)
+    }
+    expect(
+      describeFailure({ code: 'timeout', message: 'Request timed out after 1000ms' }, tZh),
+    ).toBe(zh['ocgo.errorTimeout'])
   })
 
-  it('falls back to the host message only for unmapped codes', () => {
-    const failure = { code: 'upstream-maintenance', message: 'Maintenance until 18:00' }
-    expect(describeFailure(failure, tZh)).toBe('查询失败：Maintenance until 18:00')
-    expect(describeFailure(failure, tEn)).toBe('Query failed: Maintenance until 18:00')
+  it('maps auth codes to settings guidance', () => {
+    expect(describeFailure({ code: 'noconfig' }, t)).toBe(en['ocgo.authTooltip'])
+    for (const code of ['unauthorized', 'http401', 'http403']) {
+      expect(describeFailure({ code, message: 'raw detail' }, t)).toBe(
+        en['ocgo.unauthorizedTooltip'],
+      )
+    }
   })
 
-  it('uses generic copy when there is no code or message to show', () => {
-    expect(describeFailure({ code: 'unknown' }, tZh)).toBe('查询失败')
-    expect(describeFailure({ code: 'unknown', message: '' }, tEn)).toBe('Query failed')
-    expect(describeFailure(null, tZh)).toBe('查询失败')
-    expect(describeFailure(undefined, tEn)).toBe('Query failed')
+  it('formats HTTP status codes with the status parameter', () => {
+    expect(describeFailure({ code: 'http500' }, t)).toBe('Request failed (HTTP 500)')
+    expect(describeFailure({ code: 'http429', message: 'raw' }, t)).toBe(
+      'Request failed (HTTP 429)',
+    )
+    expect(describeFailure({ code: 'http503' }, tZh)).toBe('请求失败（HTTP 503）')
+  })
+
+  it('only displays the host detail for unmapped codes', () => {
+    expect(describeFailure({ code: 'http', message: 'raw detail' }, t)).toBe(
+      'Query failed: raw detail',
+    )
+    expect(describeFailure({ code: 'http5000', message: 'raw detail' }, t)).toBe(
+      'Query failed: raw detail',
+    )
+    expect(describeFailure({ code: 'weird' }, t)).toBe('Query failed')
+    expect(describeFailure({ code: 'weird', message: '' }, t)).toBe('Query failed')
+    expect(describeFailure(null, t)).toBe('Query failed')
+    expect(describeFailure(undefined, tZh)).toBe('查询失败')
   })
 })
